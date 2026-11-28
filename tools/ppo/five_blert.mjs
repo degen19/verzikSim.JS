@@ -4,6 +4,7 @@
 // In the sim that stack doesn't form yet (the 70s crabs thaw and walk off a tick before the 50s spawn), so this plan leaks.
 //
 //   node tools/ppo/five_blert.mjs [rooms=1000] [log]
+// Also scores both as the method is played: a room is reset when the 50s misses its window or a 50s 2 leaks at 90+ HP.
 import { runMaiden } from '../../engine/maiden.js';
 import { Rng } from '../../engine/rng.js';
 import { teamOf, optsOf, gearOf } from './team.mjs';
@@ -23,7 +24,32 @@ const show = (name, f) => {
   const m = (a) => (a.reduce((x, y) => x + y, 0) / a.length).toFixed(1);
   console.log(`${name.padEnd(16)} dead ${(s / N).toFixed(1)} leaks ${(l / N).toFixed(2)} procs ${m(pr[0])} / ${m(pr[1])} / ${m(pr[2])}`, Object.keys(sk).length ? 'skips: ' + Object.entries(sk).slice(0, 5).map(([k, v]) => `${k} x${v}`).join(', ') : '');
 };
+/** A room real teams would reset: the 50s off its window (24-26 ticks after the 70s, as the blitzes run out) or a 50s 2
+ *  leaking at 90+ HP. Reads the room trace for the leak. */
+const RESET = { lo: 24, hi: 26, hp: 90 };
+function verdict(r, room) {
+  if (r.proc50 == null) return 'no 50s';
+  const g = r.proc50 - r.proc;
+  if (g < RESET.lo || g > RESET.hi) return `50s on +${g}`;
+  const seen = {};
+  for (const f of room) for (const c of f.crabs) {
+    if (c.wave !== 50 || !/^[NS]2$/.test(c.id)) continue;
+    if (c.leaked == null) seen[c.key] = c.hp; else if (seen[c.key] != null && seen[c.key] >= RESET.hp) return `50s ${c.id} leaked at ${seen[c.key]}`;
+  }
+  return null;
+}
+function method(name, f) {
+  let ok = 0, dead = 0, leaks = 0; const why = {};
+  for (let i = 0; i < N; i++) {
+    const room = []; const r = f(i, room); const v = verdict(r, room);
+    if (v) { const k = v.replace(/\d+$/, (x) => (+x >= 90 ? '90+' : x)); why[k.replace(/on \+\d+/, (x) => x)] = (why[k] || 0) + 1; continue; }
+    ok++; dead += r.dead; leaks += r.leaks;
+  }
+  console.log(`${name.padEnd(16)} rooms that work ${(100 * ok / N).toFixed(1)}%: 0 HP at ${ok ? (dead / ok).toFixed(1) : '-'}, leaks ${ok ? (leaks / ok).toFixed(2) : '-'}; resets: ` + Object.entries(why).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => `${k} ${(100 * v / N).toFixed(0)}%`).join(', '));
+}
 show('procedure (now)', (i, L) => runMaiden(teamOf(5), 5, new Rng('b5#' + i), L, optsOf(5)));
 show('Blert 5s plan', (i, L) => runMaiden(mk(), 5, new Rng('b5#' + i), L, { target: 4, maxTick: 600, to: 0 }));
+method('procedure (now)', (i, room) => runMaiden(teamOf(5), 5, new Rng('b5#' + i), null, { ...optsOf(5), room }));
+method('Blert 5s plan', (i, room) => runMaiden(mk(), 5, new Rng('b5#' + i), null, { target: 4, maxTick: 600, to: 0, room }));
 console.log('Blert: 0 HP ~94, leaks 4.76, spawns 32 / 57 / 76');
 if (process.argv[3]) { const L = []; runMaiden(mk(), 5, new Rng('b5#1'), L, { target: 4, maxTick: 600, to: 0 }); const i = L.findIndex((x) => /70s proc/.test(x)); console.log(L.slice(i, i + 400).filter((x) => /spawn|Ice|leaks|skips|on [NS]\d|Halberd|Eye/.test(x) && !/thrall/.test(x)).slice(0, 40).join('\n')); }
