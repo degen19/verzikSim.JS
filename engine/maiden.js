@@ -715,6 +715,16 @@ export function runMaiden(players, team, rng, log = null, { target = team - 1, t
     L.on && L(`t${t} ${w}s freezes (${how}): north ${out.N.join(', ')} · south ${out.S.join(', ')}`);
     return (quadPlans[w] = out);
   };
+  /** A free slot before a clump's tick: the 70s a tbow on her; the 50s / 30s a barrage on the older pile if it's healthy (else
+   *  the tbow). A learned filler (tools/ppo) may pick the tbow, the old pile or a tick's wait instead. */
+  const gapFill = (p, t, w, due, IB) => {
+    const c = w !== 70 ? barragePrim('old', t) : null, pile = c ? aoe3(c, BARRAGE.cap).reduce((u, q) => u + q.hp, 0) : 0;
+    const rule = pile >= 100 ? `${IB}:old` : 'tbr';
+    if (!globalThis.__gapPolicy) return rule;
+    const lp = st.proc30 ?? st.proc50 ?? proc, nextLine = phase;
+    const k = globalThis.__gapPolicy({ t, w, slack: due - t, pile, canOld: !!c, rule: rule === 'tbr' ? 0 : 1, quad, margin: (hp * 100 - MAX * nextLine) / MAX, since: t - lp, loose: crabs.filter((q) => q.alive && q.leaked == null && t > q.frozenTo).length });
+    return k === 1 && c ? `${IB}:old` : k === 2 ? 'wait' : k === 0 ? 'tbr' : rule;
+  };
   const qfzPick = (p, t) => {
     const w = latestWave(); if (w == null || !p.fside) return null;
     const Q = quadPlan(w, t), list = Q[p.fside], done = ((p.qD ||= {})[w] ||= new Set()), idx = ((p.qI ||= {})[w] ||= new Set()), IB = own(p, 'Ice ancient sceptre') ? 'ibs' : 'ib';   // Kodai: plain barrage
@@ -728,7 +738,7 @@ export function runMaiden(players, team, rng, log = null, { target = team - 1, t
         if (r == null) { idx.add(k); done.add(it); continue; }
         if (r === true) { idx.add(k); done.add(it); return `${IB}:${it}`; }
         const due = lp + (it === '3s' ? 11 : 16);
-        if (t + 5 <= due) { if (w !== 70) { const c = barragePrim('old', t); if (c && aoe3(c, BARRAGE.cap).reduce((u, q) => u + q.hp, 0) >= 100) return `${IB}:old`; } return 'tbr'; }
+        if (t + 5 <= due) { const r = gapFill(p, t, w, due, IB); if (r) return r; }
         return 'wait';
       }
       const rushIt = /^rush:/.test(it), id = rushIt ? it.slice(5) : it, c = crabRef(`${id}@${w}`);
@@ -821,7 +831,7 @@ export function runMaiden(players, team, rng, log = null, { target = team - 1, t
         if (!done.has('aya') && t + 3 <= due) { done.add('aya'); const loose = crabs.filter((c) => c.alive && c.leaked == null && t > c.frozenTo && !/^[NS][34]/.test(c.id)).sort((u, v) => v.hp - u.hp)[0]; return `aya:${loose ? loose.key : 'maiden'}`; }
         return 'wait';
       }
-      if (t + 5 <= due) { if (w !== 70) { const c = barragePrim('old', t); if (c && aoe3(c, BARRAGE.cap).reduce((u, q) => u + q.hp, 0) >= 100) return 'ibs:old'; } return 'tbr'; }
+      if (t + 5 <= due) { const r = gapFill(p, t, w, due, 'ibs'); if (r) return r; }
       return 'wait';   // hold for the clump
     }
     return null;
