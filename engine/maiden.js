@@ -840,7 +840,25 @@ export function runMaiden(players, team, rng, log = null, { target = team - 1, t
    *  the first, melee the second), once each: a scythe, or in the 30s a claw spec on that N1 / N2 if they have the energy
    *  (then only they hit it). In the 50s, range then takes the high-HP 70s crabs walking in again (over 25, north first).
    *  Anything else - crabs the mage freezes or clumps - is left alone: they're on her. */
+  /** A learned DPS swing (tools/ppo): the rule's own swing, her, or a full scythe on any loose crab; anything but the rule's
+   *  own swing undoes what the rule marked. */
   const dpsSwing = (p, t) => {
+    if (quad || !globalThis.__dpsPolicy) return dpsRule(p, t);
+    const snap = { cr: crabs.map((c) => [c, c.scyBy, c.claim]), dd: p.dpsD ? Object.fromEntries(Object.entries(p.dpsD).map(([k, v]) => [k, new Set(v)])) : undefined };
+    const r = dpsRule(p, t), rk = /^(scy[a-z]|clawc)/.test(String(r)) ? String(r).split(':')[1] : null;
+    const loose = crabs.filter((c) => c.alive && c.leaked == null && c.key !== rk && reachOf(c, t) > t + 1);
+    const all = [{ act: r, her: r === 'scythe', c: rk ? crabs.find((c) => c.key === rk) : null, rule: true }];
+    if (r !== 'scythe') all.push({ act: 'scythe', her: true, c: null });
+    for (const c of loose) all.push({ act: `scyk:${c.key}`, her: false, c });
+    if (all.length < 2) return r;
+    const w = latestWave(), mage = fzMage(), md = mage && mage.tfzD && w != null ? mage.tfzD[w] : null, P = w != null ? planOf(w, t) : null;
+    const k = globalThis.__dpsPolicy({ t, p, all, hp, phase, margin: (hp * 100 - MAX * phase) / MAX, reach: (c) => reachOf(c, t) - t, planned: (c) => !!(P && c.wave === w && P.fz.includes(c.id) && !(md && md.has(c.id))), mine: (c) => !!(P && c.wave === w && P.left.includes(c.id)), inflight: (c) => hits.some((h) => h.t >= t && h.parts && h.parts.some((x) => x.c === c)) });
+    if (!k) return r;
+    for (const [c, sb, cl] of snap.cr) { c.scyBy = sb; c.claim = cl; } p.dpsD = snap.dd;
+    if (all[k].c) all[k].c.scyBy ??= p.i;
+    return all[k].act;
+  };
+  const dpsRule = (p, t) => {
     if (quad) return qStrag(p, t) || 'scythe';                       // 4s: on her, or a thawed 1 / 2 of theirs walking in over the line
     const w = latestWave();
     if (w != null && p.dps != null) {
