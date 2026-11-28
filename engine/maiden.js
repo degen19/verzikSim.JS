@@ -366,18 +366,22 @@ export const ROLE_DEFAULT = {
     range: { seq: ['tbr', 'maul', 'scythe'], s70: ['scythe'], s50: ['scyk:S1', ...CH5, 'surge', 'zcbs', 'scythe'], s30: ['scythe'], spells: DPSP },
     melee: { seq: ['tbr', 'maul', 'scythe'], s70: ['scythe'], s50: ['dinhs', 'scythe'], s30: ['surge', 'zcbs', 'scythe', 'chally'], spells: DPSP } },
 };
-export const PROC_DEFAULT = { 3: ['mage', 'range', 'melee'], 4: ['north', 'south', 'range', 'melee'] };
+/** Duos (headless, tools/ppo): the trio mage's freezes with a scythe opener (Blert's fastest duos scythe up to the spawn), and the melee. */
+ROLE_DEFAULT[2] = { mage: { ...ROLE_DEFAULT[3].mage, seq: ['tbr', 'ralos', 'scythe'] }, melee: ROLE_DEFAULT[3].melee };
+PROC_ROLES[2] = [['mage', 'Freezer'], ['melee', 'Melee']];
+export const PROC_DEFAULT = { 2: ['mage', 'melee'], 3: ['mage', 'range', 'melee'], 4: ['north', 'south', 'range', 'melee'] };
 /** A role's default player (structured copy). */
 export const roleDefault = (team, role) => { const d = ROLE_DEFAULT[team][role]; return { role, seq: d.seq.slice(), s70: { seq: d.s70.slice() }, s50: { seq: d.s50.slice() }, s30: { seq: d.s30.slice() }, spells: { ...d.spells }, startSpec: 100 }; };
 /** What a role means to the engine (freezer side / DPS slot / where they stand on her). */
 export function procedureOf(team, role) {
+  if (team === 2) return role === 'melee' ? { dps: 0 } : {};
   if (team === 3) return role === 'range' ? { dps: 0 } : role === 'melee' ? { dps: 1 } : {};
   return { north: { fside: 'N', side: 'N' }, south: { fside: 'S', side: 'S' }, range: { dps: 0, side: 'E' }, melee: { dps: 1, side: 'N' } }[role] || {};
 }
 /** The smart lines offered in a 3s / 4s phase list (with the plain hits). */
 export const PROC_HITS = () => [...['S1', 'N1', 'S2', 'N2', '3s', '4s', 'pile'].flatMap((id) => [`ib:${id}`, `ibs:${id}`]), 'ir:S2', 'scythe', ...['S1', 'N1', 'S2', 'N2'].map((id) => `scyk:${id}`), 'dinhs', 'chinp', 'chinpa', 'zcbs', 'claws', 'chally', 'fin', 'finz', 'surge', 'tbr', 'tba', 'bp', 'ax', 'lose'];
 /** The engine options for a 3s / 4s procedure run (spawn-dependent picks; 6 / 8 crabs a proc; full room). */
-export const procedureOpts = (team) => (team === 3 ? { plain: true, trio: true, spawnN: 6, standPct: 1.5, to: 0 } : { plain: true, trio: true, quad: true, spawnN: 8, standPct: 1.5, to: 0 });
+export const procedureOpts = (team) => (team === 2 ? { plain: true, trio: true, spawnN: 4, standPct: 0, to: 0 } : team === 3 ? { plain: true, trio: true, spawnN: 6, standPct: 1.5, to: 0 } : { plain: true, trio: true, quad: true, spawnN: 8, standPct: 1.5, to: 0 });
 /** 5s: the stacked procedure (tested Nov 18) - short 70s freezes so those crabs come out of immunity as the 50s sceptre
  *  barrages go out and get frozen again with the new wave. P1 / P2 freeze from the east, P3 freezes then melees north,
  *  P4 (south, the S1 player) bursts the 4s, P5 (north) halberds the 70s N1. */
@@ -465,6 +469,7 @@ function clawRolls(ch, mx, rng) {
  * ({code: [used, landed]}), maulsLanded, vengs, skipped ([{i, a}] attacks skipped), dmg: {kind: total}}.
  */
 export function runMaiden(players, team, rng, log = null, { target = team - 1, trace = null, maxTick = 400, hps = null, stall = true, to = 70, room = null, skip = null, sure = false, plain = false, ignore30 = false, ignoreCrabs = null, crabDelay = 0, aoeBox = false, aoe = 'sw', path = 'row', stop50 = null, trio = false, spawnN = null, standPct = 3.5, quad = false, autoSurge = null } = {}) {
+  const duo = trio && !quad && team === 2;   // duos (Blert's fastest): the freezer takes a 1 then the clumps, the DPS every 1 / 2
   const AUTOSURGE = autoSurge ?? !trio;   // 3s / 4s procedures: a surge only where their list says (the 'surge' line)   // trio: the trio guide's spawn-dependent picks (tfz / tdps / tclean / tdin / finz); spawnN: that many random spawns a wave (trios: 6)   // stop50 (plain): {by: player index, ticks} - that player scythes the standalone 70s S1 once if the 50s risks coming under `ticks` after the 70s   // (testing) aoe: 'sw' SW tile in the 3x3 / 'fp' any tile in it (OpenRune) / 'box'; path: 'row' to her SW row / 'overlap' until its tiles overlap her rows   // crabDelay: extra ticks before a new crab's first step (testing)   // sure: every spec and freeze lands; plain: none of the testing rules (HOLD, CHASE, EARLY50, the S2 clump) - freezers stand for the 70s too   // to: 70 / 50 / 30 - the proc the run ends on, 0 - her death; room: [] for the crabs each tick   // hps: [] for her HP at the end of each tick
   const L = log ? (s) => log.push(s) : () => {}; L.on = !!log;
   const MAX = MAIDEN_HP[team] || 3500;
@@ -636,6 +641,7 @@ export function runMaiden(players, team, rng, log = null, { target = team - 1, t
     if (quad) { const here = (id) => crabs.some((c) => c.wave === w && c.id === id); return (wavePlans[w] = { fz: ['S1', 'N1', 'S2', 'N2'].filter(here), left: [], rush: !here('N1') && here('S2') }); }   // 4s: the two freezers take every 1 and 2
     const here = (id) => crabs.some((c) => c.wave === w && c.id === id), out = ['S1', 'N1', 'S2', 'N2'].filter(here);
     let fz, rush = false;
+    if (duo) { fz = ['S1', 'N1'].filter(here).slice(0, 1); const left = ['N1', 'N2', 'S1', 'S2'].filter((id) => out.includes(id) && !fz.includes(id)); L.on && L(`t${t} ${w}s plan (duo): freezer ${fz.join(', ') || '-'} · DPS ${left.join(', ') || '-'}`); return (wavePlans[w] = { fz, left, rush }); }
     if (out.length === 4) fz = ['S1', 'S2'];                                   // all four: the freezer takes the south pair, the DPS the north
     else if (!here('S1') && !here('N1') && here('S2')) { fz = ['S2', ...(here('N2') ? ['N2'] : [])]; rush = true; }   // ice rush the S2 so it walks into the 3s / 4s
     else { const ones = ['S1', 'N1'].filter(here), twos = ['S2', 'N2'].filter(here); fz = ones.length ? [ones[0], ...twos.slice(0, 1)] : twos; }   // one 1 (S1 > N1: the other's out of reach - the DPS take it), then a 2 (S2 > N2)
@@ -868,7 +874,7 @@ export function runMaiden(players, team, rng, log = null, { target = team - 1, t
       if (!('cf' in P)) P.cf = P.left.length === 1 && w === 30 && /^N[12]$/.test(P.left[0]) ? (clawer(p.dps === 0 ? p : other) ? 0 : clawer(p.dps === 0 ? other : p) ? 1 : null) : null;
       const clawFor = P.cf; let id;
       if (P.left.length === 1) id = clawFor == null || p.dps === clawFor ? P.left[0] : null;
-      else if (w === 30 || globalThis.__ONEEACH) id = P.left[p.dps];
+      else if (!duo && (w === 30 || globalThis.__ONEEACH)) id = P.left[p.dps];
       else {   // two for them (70s / 50s): both scythe the one reaching her first, then the other
         const rch = (x) => { const c = crabRef(`${x}@${w}`); return c && c.alive && c.leaked == null ? reachOf(c, t) : boom(c, t) ? t + 1 : -1; };
         P.lord ||= [...P.left].sort((a, b) => rch(a) - rch(b));
@@ -880,13 +886,13 @@ export function runMaiden(players, team, rng, log = null, { target = team - 1, t
         const c = crabRef(`${id}@${w}`);
         // their one crab still hittable a swing from now (landing as it reaches her, or as it explodes): her now, the crab then - with the cleave on her
         // (not the Dinh's player in the 50s: their swings there are for the Dinh's timing)
-        if (P.left.length === 1 && !(w === 50 && (p.seq50 || []).some((a) => /^tdin/.test(a))) && clawFor !== p.dps && c && c.alive && c.leaked == null && reachOf(c, t) >= t + 5) return 'scythe';
+        if (!duo && P.left.length === 1 && !(w === 50 && (p.seq50 || []).some((a) => /^tdin/.test(a))) && clawFor !== p.dps && c && c.alive && c.leaked == null && reachOf(c, t) >= t + 5) return 'scythe';
         if (c && ((c.alive && c.leaked == null && reachOf(c, t) === t + 1) || boom(c, t)) && (c.claim == null || c.claim === p.i) && clawFor !== p.dps) {   // reaching her the tick it lands: the cleave scythe (crab + her)
           const mg = def < 13 ? 40 : def < 52 ? 39 : def < 92 ? 38 : def < 133 ? 37 : def < 173 ? 36 : 35, bl = def < 53 ? 18 : def < 110 ? 17 : def < 168 ? 16 : 15;
-          if (c.hp >= bl) { done.add(id); return `scys:${c.key}:${c.hp >= mg ? 'N' : 'S'}`; }
+          if (c.hp >= bl) { if (!duo) done.add(id); return `scys:${c.key}:${c.hp >= mg ? 'N' : 'S'}`; }
         }
         if (c && c.alive && c.leaked == null && (c.claim == null || c.claim === p.i) && reachOf(c, t) > t + 1) {
-          done.add(id);
+          if (!duo || c.hp <= 42) done.add(id);
           if (clawFor === p.dps && own(p, 'Dragon claws') && p.spec >= 50) { c.claim = p.i; L.on && L(`t${t} ${p.name} claws the 30s ${id} (the mage can't freeze it)`); return `clawc:${c.key}`; }
           return `scyk:${c.key}`;
         }

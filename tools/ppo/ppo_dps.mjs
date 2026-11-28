@@ -2,13 +2,13 @@
 // Scores each candidate with a small MLP plus a fixed prior on the rule's own pick, so it starts at the rule and learns
 // where to leave it.
 //
-//   node tools/ppo/ppo_dps.mjs [iterations=60] [episodes=192] [eval=2000]
+//   TEAM=<2|3> node tools/ppo/ppo_dps.mjs [iterations=60] [episodes=192] [eval=2000]
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { runMaiden } from '../../engine/maiden.js';
 import { Rng } from '../../engine/rng.js';
 import { teamOf, optsOf } from './team.mjs';
 
-const team = 3;
+const team = Number(process.env.TEAM || 3);
 const ITERS = Number(process.argv[2] || 60);
 const EPISODES = Number(process.argv[3] || 192);
 const EVAL = Number(process.argv[4] || 2000);
