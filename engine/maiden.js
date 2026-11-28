@@ -659,7 +659,7 @@ export function runMaiden(players, team, rng, log = null, { target = team - 1, t
     if (mine.some((c) => reachOf(c, t) <= t + 1)) return true;       // it reaches her next tick: now or never
     if (which === '3s') return mine.length === 1 ? t >= (st.proc30 ?? st.proc50 ?? proc) + 11 : mine.every((c) => mine.every((q) => inArea(c, q)));   // a lone 3: on the usual 3s tick (proc + 11), in the usual spot   // a lone 3: a tile off her row (the 4s still walk into it)
     if (ofWave(w, ['N3', 'S3']).some((c) => t > c.frozenTo && t > c.immuneTo)) return false;   // the 3s first: the 4s walk into them
-    if (!crabs.some((c) => c.wave === w && /^[NS]3$/.test(c.id))) { if (w === 30) { const m = fzMage(), d = m && m.tfzD && m.tfzD[w]; return !!d && planOf(w, t).fz.every((id) => d.has(id)); } if (t < (st.proc30 ?? st.proc50 ?? proc) + 16) return false; }   // no 3s: the 4s on their usual tick (proc + 16); the 30s: straight off cooldown (she dies before they matter - start scything sooner)
+    if (!crabs.some((c) => c.wave === w && /^[NS]3$/.test(c.id))) { if (w === 30 && !duo) { const m = fzMage(), d = m && m.tfzD && m.tfzD[w]; return !!d && planOf(w, t).fz.every((id) => d.has(id)); } if (t < (st.proc30 ?? st.proc50 ?? proc) + 16) return false; }   // no 3s: the 4s on their usual tick (proc + 16); the 30s: straight off cooldown (she dies before they matter - start scything sooner)
     const threes = (crabs.some((c) => c.wave === w && /^[NS]3$/.test(c.id)) ? ofWave(w, ['N3', 'S3']) : ofWave(w, ['S2'])).filter((c) => t <= c.frozenTo);   // no 3s: the S2 frozen in their spot
     return threes.length ? mine.some((c) => threes.some((q) => inArea(q, c))) : mine.every((c) => c.y + 1 === SWROW) && mine.every((c) => mine.every((q) => inArea(c, q)));
   };
@@ -1457,6 +1457,7 @@ export function runMaiden(players, team, rng, log = null, { target = team - 1, t
       if (first) p.prefireT = t;
       curT = t;
       let a = nextAct(p, t);
+      if (duo && a === 'tbr' && !first && p.dps == null && own(p, 'Scythe of vitur')) a = 'scythe';   // duo freezers scythe between freezes (Blert: 46 scythes to 4 tbows a room)
       if ((ignore30 && st.proc30 != null) || IGN.size) a = offCrabs(p, a);   // (option) after the 30s proc nobody goes after a crab walking in - freezes still go
       const A = atkOf(a), k = a.split(':')[0];
       if (a === 'lose') { L.on && L(`t${t} ${p.name} loses a tick`); p.next = t + 1; continue; }
