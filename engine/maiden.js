@@ -1397,6 +1397,15 @@ export function runMaiden(players, team, rng, log = null, { target = team - 1, t
       { const nextList = phase === 70 && plain && to !== 70 ? p.seq70 : phase === 50 && (to === 30 || to === 0) ? p.seq50 : phase === 30 && to === 0 && (!plain || trio) ? p.seq30 : null, cur = p.seq[Math.min(p.step, p.seq.length - 1)];
         if (nextList && isFreeze(nextList[0]) && (!isFreeze(cur) || (trio && procLine(p, cur) === 'tfz' && tfzSpent(p, t)) || (trio && procLine(p, cur) === 'qfz' && qfzSpent(p, t))) && cur !== 'lose' && !(plain && atkOf(cur).style === 'melee')) {   // (plain: the scythers keep scything)
           const due = hold[nextList[0]] ?? 1, S = atkOf(cur).speed, by = t + S - due - 1;   // ready by proc + 1 (the N1 / S2 freezer: proc + 2 - their N1 goes a tick after first tick)
+          if (globalThis.__standPolicy && S > 1 && (hp * 100 - MAX * phase) <= MAX * 8) {   // a learned stand / attack / preload (tools/ppo)
+            const dn = Math.min(...ps.filter((q) => q !== p).map((q) => q.next)), risk = procRisk(t, by, phase), near = trio && (nextList[0] === 'tfz' || nextList[0] === 'qfz') && (hp * 100 - MAX * phase) <= MAX * (globalThis.__STAND ?? standPct);
+            const pile = trio ? pileWorth(t, false).v : 0, canPre = trio && t + atkOf('tfz').speed <= dn + 2 && pile >= 15;
+            const due = hits.filter((h) => h.t <= by && h.exp != null), mean = due.reduce((x, h) => x + h.exp, 0), sd = Math.sqrt(due.reduce((x, h) => x + (h.v || 0), 0));
+            const act = globalThis.__standPolicy({ t, team, phase, margin: (hp * 100 - MAX * phase) / MAX, S, by: by - t, risk, near, canPre, pile, dn: dn - t, inFlight: mean / MAX, sd: sd / MAX, cur, quad });
+            if (act === 2 && canPre) { p.standing = false; p.force = 'ibs:pile'; }
+            else if (act === 1) { p.standing = true; continue; }
+            else p.standing = false;
+          } else
           if (S > 1 && (procRisk(t, by, phase) || (trio && (nextList[0] === 'tfz' || nextList[0] === 'qfz') && (hp * 100 - MAX * phase) <= MAX * (globalThis.__STAND ?? standPct)))) { const dn = Math.min(...ps.filter((q) => q !== p).map((q) => q.next));
             if (trio && t + atkOf('tfz').speed <= dn + 2 && pileWorth(t, false).v >= 15) { L.on && L(`t${t} ${p.name} preloads a barrage on the pile (no proc on those hits: it goes on the clump)`); p.standing = false; p.force = 'ibs:pile'; }
             else { if (!p.standing) L.on && L(`t${t} ${p.name} stands for the ${phase}s proc`); p.standing = true; continue; } }   // trio: the mage stands within ~3.5% of the proc
