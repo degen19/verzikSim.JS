@@ -1,0 +1,29 @@
+// Blert's fastest 5s as fixed lists (16 parties, one rehearsed choreography; tob_practice_mode tools/blert/maiden-top.tgz)
+// against the 5s procedure. The 70s 2s / 3s are Eye of ayak blitzes (24 ticks: Blert labels them Ice rush) and the melee
+// freezer's 4s Eye of ayak bursts; the 50s barrages re-freeze the 70s crabs as they thaw, stacked on the new wave.
+// In the sim that stack doesn't form yet (the 70s crabs thaw and walk off a tick before the 50s spawn), so this plan leaks.
+//
+//   node tools/ppo/five_blert.mjs [rooms=1000] [log]
+import { runMaiden } from '../../engine/maiden.js';
+import { Rng } from '../../engine/rng.js';
+import { teamOf, optsOf, gearOf } from './team.mjs';
+const N = Number(process.argv[2] || 1000);
+const PRE = ['tbr', 'ralos', 'bp', 'tbr'];
+const BLERT5 = [
+  { seq: PRE, s70: ['ibs:S1', 'ibl:N3', 'tbr'], s50: ['ibs:N1', 'ibs:N2@70', 'ibs:N4b', 'zcbs', 'tbr'], s30: ['ibs:N1@50', 'ibs:N2', 'scythe', 'chally'], sp: true },
+  { seq: PRE, s70: ['ibl:S2', 'ibl:S3', 'tbr'], s50: ['ibs:S1@70', 'ibs:S2@70', 'ibs:N3@70', 'zcbs', 'tbr'], s30: ['ibs:S1@50', 'ibs:S2@70', 'ibs:S4a@70', 'scythe'], sp: true },
+  { seq: PRE, s70: ['ibl:N2', 'scyk:N1@70', 'scythe', 'tbr'], s50: ['tbr', 'tbr', 'tbr', 'zcbs', 'tbr'], s30: ['tbr', 'scythe', 'chally'], sp: true },
+  { seq: ['tbr', 'scythe'], s70: ['ibu:N4a', 'ibu:S4a', 'scythe', 'aya:S1@70', 'zcbs', 'scythe'], s50: ['scythe', 'claws', 'scyk:S1@70', 'scythe'], s30: ['scythe'], sp: true },
+  { seq: ['tbr', 'scythe'], s70: ['chally:N1@70', 'scythe'], s50: ['scythe', 'scythe', 'scythe', 'zcbs', 'scythe'], s30: ['scythe', 'chally'], sp: false },
+];
+const mk = () => BLERT5.map((p, k) => ({ seq: p.seq.slice(), s70: { seq: p.s70.slice() }, s50: { seq: p.s50.slice() }, s30: { seq: p.s30.slice() }, startSpec: 100, name: `P${k + 1}`, gear: gearOf(k), spells: { ancients: p.sp, veng: true, thralls: true, dc: true } }));
+const show = (name, f) => {
+  let s = 0, l = 0, pr = [[], [], []], sk = {};
+  for (let i = 0; i < N; i++) { const L = i < 50 ? [] : null; const r = f(i, L); s += r.dead; l += r.leaks; [r.proc, r.proc50, r.proc30].forEach((x, q) => x != null && pr[q].push(x)); if (L) for (const x of L) { const m = x.match(/(P\d) skips (.+?) \(/); if (m) sk[m[1] + ' ' + m[2]] = (sk[m[1] + ' ' + m[2]] || 0) + 1; } }
+  const m = (a) => (a.reduce((x, y) => x + y, 0) / a.length).toFixed(1);
+  console.log(`${name.padEnd(16)} dead ${(s / N).toFixed(1)} leaks ${(l / N).toFixed(2)} procs ${m(pr[0])} / ${m(pr[1])} / ${m(pr[2])}`, Object.keys(sk).length ? 'skips: ' + Object.entries(sk).slice(0, 5).map(([k, v]) => `${k} x${v}`).join(', ') : '');
+};
+show('procedure (now)', (i, L) => runMaiden(teamOf(5), 5, new Rng('b5#' + i), L, optsOf(5)));
+show('Blert 5s plan', (i, L) => runMaiden(mk(), 5, new Rng('b5#' + i), L, { target: 4, maxTick: 600, to: 0 }));
+console.log('Blert: 0 HP ~94, leaks 4.76, spawns 32 / 57 / 76');
+if (process.argv[3]) { const L = []; runMaiden(mk(), 5, new Rng('b5#1'), L, { target: 4, maxTick: 600, to: 0 }); const i = L.findIndex((x) => /70s proc/.test(x)); console.log(L.slice(i, i + 400).filter((x) => /spawn|Ice|leaks|skips|on [NS]\d|Halberd|Eye/.test(x) && !/thrall/.test(x)).slice(0, 40).join('\n')); }
