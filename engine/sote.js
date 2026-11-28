@@ -274,6 +274,9 @@ export const SHARK_SKIP_MIN = 29;                                   // below thi
 // sip for their prayer (one a maze), so they swing a tick later than the stallers (m+11); a solo swings with her first
 // attack (m+10), as on Blert.
 export const REDEMPTION_HP = 1;
+// solos (owner): before the proc they orb down to 5, not 1 - HP for any chip while under - then locator orb down to 1
+// once they're up from the under portion (3 ticks before they step off), and cross on Redemption with an NPC Contact
+export const SOLO_PROC_HP = 5;
 export function redemptionSkip(hp, team, runners = team - 1) {
   const n = STALL_TICKS * Math.max(1, runners);                       // each tick: their maze hit + a splash from each other runner
   const end = hp + REDEMPTION_HEAL - n * hp;
@@ -417,8 +420,9 @@ export function runSote(players, team, rng, log = null, { upTo = 3, entry = 0, c
       p.lbFreezeUntil = m + 8;                                       // stalling: no swapping Lightbearer on or off until they're out
       p.redeemNow = p.how[mazes.length - 1] === 'redemption' && p.restores >= 1;   // no restore sip left: a normal stall
       if (p.redeemNow) {                                                 // redemption skip at 1 HP; prayers back a tick late
+        if (team === 1) { p.orbDownAt = m - 3; p.next = m + 10; continue; }   // solos: down to 1 once up from under; they swing with her first attack (Blert)
         if (p.hp > REDEMPTION_HP) { st.lateOrb++; L.on && L(`t${t} ${p.name} wasn't down to ${REDEMPTION_HP} HP at the proc (${p.hp}) - orbs down late`); }
-        p.hp = REDEMPTION_HP; p.next = team === 1 ? m + 10 : m + 11; continue;   // solos swing with her first attack (Blert)
+        p.hp = REDEMPTION_HP; p.next = m + 11; continue;
       }
       // in a danger zone for the skip: one shark at most, after the teleport and before stepping on (no eating in the stall)
       if (p.sharks > 0 && stallSkip(p.hp, team, p.pnecks > 0, true, stallers.length).dead) {
@@ -735,6 +739,8 @@ export function runSote(players, team, rng, log = null, { upTo = 3, entry = 0, c
   };
   for (let t = 1; t <= 1000 && !(mazes.length >= upTo) && kill == null; t++) {
     if (blocked && t >= attackable) blocked = false;
+    // ---- a solo up from the under portion: locator orb down to 1 for the redemption skip
+    for (const p of alive()) if (p.orbDownAt === t) { const old = p.hp; p.hp = REDEMPTION_HP; p.orbDownAt = null; L.on && L(`t${t} ${p.name} locator orbs down to ${REDEMPTION_HP} HP after the under portion (from ${old})`); }
     // ---- coming out of a stall: the stall damage, in order (a phoenix necklace clears the rest)
     // ---- in the maze, the player under (and everyone, running it) eats: a shark whenever below 85 HP (one every 3 ticks,
     // none that would push their first swing back); under while the others skip, they keep one shark back just in case
@@ -842,8 +848,9 @@ export function runSote(players, team, rng, log = null, { upTo = 3, entry = 0, c
     if (!blocked && mazes.length < 2 && kill == null) {
       const ph = mazes.length, near = hp - stopAt <= MAX * ORB_DOWN_AT;
       for (const p of alive()) {
-        if (p.how[ph] !== 'redemption' || p.hp <= REDEMPTION_HP || p.restores < 1 || t < p.prayOffUntil || t < (p.healFrom || 0) || meleeable(p, t)) continue;
-        if (p.orbedDown === ph) { p.hp = REDEMPTION_HP; L.on && L(`t${t} ${p.name} locator orbs back down to ${REDEMPTION_HP} HP`); continue; }   // pushed back up (a heal, a tick-eat): down again
+        const downTo = team === 1 ? SOLO_PROC_HP : REDEMPTION_HP;
+        if (p.how[ph] !== 'redemption' || p.hp <= downTo || p.restores < 1 || t < p.prayOffUntil || t < (p.healFrom || 0) || meleeable(p, t)) continue;
+        if (p.orbedDown === ph) { p.hp = downTo; L.on && L(`t${t} ${p.name} locator orbs back down to ${downTo} HP`); continue; }   // pushed back up (a heal, a tick-eat): down again
         const done = p.vengPops[ph] >= 2 || (p.vengPops[ph] >= 1 && p.hp <= ORB_MAX) || p.hp <= ORB_MAX;
         if (!done && !near) continue;
         const nRun = alive().length - 1;
@@ -854,8 +861,8 @@ export function runSote(players, team, rng, log = null, { upTo = 3, entry = 0, c
           L.on && L(`t${t} ${p.name} heals other ${q.name} (+${give}) before orbing down: ${p.name} ${p.hp}, ${q.name} ${q.hp}`);
           break;
         }
-        L.on && L(`t${t} ${p.name} locator orbs down to ${REDEMPTION_HP} HP for the redemption skip (from ${p.hp}; ${p.vengPops[ph]} veng${p.vengPops[ph] === 1 ? '' : 's'})`);
-        p.hp = REDEMPTION_HP; p.orbedDown = ph;
+        L.on && L(`t${t} ${p.name} locator orbs down to ${downTo} HP for the redemption skip (from ${p.hp}; ${p.vengPops[ph]} veng${p.vengPops[ph] === 1 ? '' : 's'})`);
+        p.hp = downTo; p.orbedDown = ph;
       }
     }
     // ---- locator orb (redemption skippers - after the second maze; in duos, every phase): at 1 HP with Redemption up,
