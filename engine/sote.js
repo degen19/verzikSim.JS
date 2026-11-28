@@ -271,7 +271,8 @@ export const SHARK_SKIP_MIN = 29;                                   // below thi
 // the others, with Redemption instead of a phoenix necklace: every queued hit is capped at that HP and Redemption heals
 // 24 once. Nothing clears their queue, so they take all 7 ticks of it - a maze hit plus a splash from each other player
 // on the maze, every tick: 1 HP -> 18 (duo), 11 (trio), 4 (4s); 5s would kill them (not done there). Then a restore
-// sip for their prayer (one a maze), so they swing a tick later than the stallers (m+11).
+// sip for their prayer (one a maze), so they swing a tick later than the stallers (m+11); a solo swings with her first
+// attack (m+10), as on Blert.
 export const REDEMPTION_HP = 1;
 export function redemptionSkip(hp, team, runners = team - 1) {
   const n = STALL_TICKS * Math.max(1, runners);                       // each tick: their maze hit + a splash from each other runner
@@ -378,12 +379,12 @@ export function runSote(players, team, rng, log = null, { upTo = 3, entry = 0, c
   const isHerTick = (x) => x >= nextAttack && (x - nextAttack) % ATTACK_EVERY === 0;
   /** Their next attack after one on tick t with this speed: on time, but never the tick before her attack (the flinch:
    *  she can only melee a player who attacked the tick before) - then a tick later. */
-  // duos and solos don't flinch (more melees, fewer magic attacks - fewer death balls) unless a melee through prayer
-  // (max 27) could kill them
-  const flinches = (p) => team > 2 || !p || p.hp <= Math.floor(MELEE_MAX * 0.6);
-  // 3-5 man: on time - the flinch tick is dropped when the attack comes, and only for a scythe (a maul, claws, ZCB or
-  // halberd re-offsets them anyway, so they go on time and correct after it if needed). Duos / solos: decided now.
-  const nextAfter = (t, speed, p) => (team > 2 ? t + speed : flinches(p) && isHerTick(t + speed + 1) ? t + speed + 1 : t + speed);
+  // every scale flinches (Blert: duos and solos open bow / Shadow t5, maul t10, scythe on her attack ticks from t16, as
+  // the bigger teams do)
+  const flinches = () => true;
+  // on time - the flinch tick is dropped when the attack comes, and only for a scythe (a maul, claws, ZCB or halberd
+  // re-offsets them anyway, so they go on time and correct after it if needed)
+  const nextAfter = (t, speed) => t + speed;
   const startMaze = (t) => {
     mazes.push(t);
     L.on && L(`t${t} *** MAZE ${mazes.length} (${mazes.length === 1 ? '66.6' : '33.3'}%) ***`);
@@ -417,7 +418,7 @@ export function runSote(players, team, rng, log = null, { upTo = 3, entry = 0, c
       p.redeemNow = p.how[mazes.length - 1] === 'redemption' && p.restores >= 1;   // no restore sip left: a normal stall
       if (p.redeemNow) {                                                 // redemption skip at 1 HP; prayers back a tick late
         if (p.hp > REDEMPTION_HP) { st.lateOrb++; L.on && L(`t${t} ${p.name} wasn't down to ${REDEMPTION_HP} HP at the proc (${p.hp}) - orbs down late`); }
-        p.hp = REDEMPTION_HP; p.next = m + 11; continue;
+        p.hp = REDEMPTION_HP; p.next = team === 1 ? m + 10 : m + 11; continue;   // solos swing with her first attack (Blert)
       }
       // in a danger zone for the skip: one shark at most, after the teleport and before stepping on (no eating in the stall)
       if (p.sharks > 0 && stallSkip(p.hp, team, p.pnecks > 0, true, stallers.length).dead) {
@@ -496,10 +497,10 @@ export function runSote(players, team, rng, log = null, { upTo = 3, entry = 0, c
     // maul / BGS player (planned, or waiting on a Barrage) doesn't drop it - the 6-tick maul puts them on her ticks
     // after; the P1 backup player doesn't either: they scythe, then 5 ticks later back up (realigned the same way) or,
     // if not needed, drop that tick then. A planned P1 claw doesn't drop it either: they claw then, with the mauls (the
-    // 4-tick claw puts them off her ticks without losing one). (Only where the flinch is played: 3-5 man.)
+    // 4-tick claw puts them off her ticks without losing one).
     const s0 = (p.specs || [])[0] || {};
-    if (team > 2 && p.prefire && after && after < t && (s0.backup || (s0.spec === 'maul' || s0.spec === 'bgs'))) { p.next = after; p.entry = s0.backup ? 'backup' : 'maul'; }
-    else if (team > 2 && p.prefire && after && after < t && s0.spec === 'claws' && (p.gear.weapons || []).includes('Dragon claws')) { p.next = after; p.entry = 'claw'; }
+    if (p.prefire && after && after < t && (s0.backup || (s0.spec === 'maul' || s0.spec === 'bgs'))) { p.next = after; p.entry = s0.backup ? 'backup' : 'maul'; }
+    else if (p.prefire && after && after < t && s0.spec === 'claws' && (p.gear.weapons || []).includes('Dragon claws')) { p.next = after; p.entry = 'claw'; }
     if (p.thrallNext == null) p.thrallBack = true;                  // no prefire: thrall with their first attack
   }
   const vengHit = (t, p, dmg, src) => {
@@ -1006,9 +1007,8 @@ export function runSote(players, team, rng, log = null, { upTo = 3, entry = 0, c
         if (tgt.rests > 0) {                                           // a Guthix rest first (no attack delay)
           const old = tgt.hp; tgt.hp = REST_HEAL; tgt.rests--; st.rests++; st.ballEat++;
           L.on && L(`t${t} death ball on ${tgt.name} alone (${full}): tick-eats it with a Guthix rest, ${old} -> 0 -> ${tgt.hp} (${tgt.rests} sips left)`);
-        } else if (team === 1) {                                       // solos: purple sweets (1-3, as many as they like)
-          const old = tgt.hp; tgt.hp = rng.randint(1, 3); st.ballEat++; tgt.eatReady = t + 3;
-          if (tgt.next < t + 3) { tgt.next = t + 3; if (flinches(tgt) && isHerTick(tgt.next + 1)) tgt.next++; }
+        } else if (team === 1) {                                       // solos: purple sweets (1-3, as many as they like, no attack delay)
+          const old = tgt.hp; tgt.hp = rng.randint(1, 3); st.ballEat++; tgt.eatReady = t + 3;   // no attack delay (Blert: solos swing on through it)
           L.on && L(`t${t} death ball on ${tgt.name} (${full}): tick-eats it with purple sweets, ${old} -> 0 -> ${tgt.hp}`);
         } else if (stallTick && give > 0) tickHeal();                  // Stall tick-eat: keep the shark for the mazes
         else if (tgt.sharks > 0) {
@@ -1085,8 +1085,8 @@ export function runSote(players, team, rng, log = null, { upTo = 3, entry = 0, c
         if (drop || act !== 'scythe') p.entry = null;
         if (drop) { p.next = t + 1; L.on && L(`t${t} ${p.name} drops a tick (no maul now - back on her attack ticks)`); continue; }
       }
-      // the flinch (3-5 man): a scythe on the tick before her attack waits a tick; a spec goes now
-      if (team > 2 && !p.entry && act === 'scythe' && isHerTick(t + 1)) { p.next = t + 1; L.on && L(`t${t} ${p.name} drops a tick (back on her attack ticks)`); continue; }
+      // the flinch: a scythe on the tick before her attack waits a tick; a spec goes now
+      if (!p.entry && act === 'scythe' && isHerTick(t + 1)) { p.next = t + 1; L.on && L(`t${t} ${p.name} drops a tick (back on her attack ticks)`); continue; }
       p.swings[ph]++;
       const trE = TR({ t, i: p.i, code: { zcb: 'ZCB', zcbCarry: 'ZCB', maul: 'EM', bgs: 'BGS', halb: 'Ch', claw: 'C', clawCarry: 'C', scythe: 'S' }[act] || act,
         ...(trace ? { target: 'Sotetseg', stats: statsOf(act === 'zcb' || act === 'zcbCarry' ? 'range' : 'melee', p, t), gear: gearOf(p, act === 'zcb' || act === 'zcbCarry' ? 'range' : 'melee', { zcb: 'Zaryte crossbow', zcbCarry: 'Zaryte crossbow', maul: 'Elder maul', bgs: 'Bandos godsword', claw: 'Dragon claws', clawCarry: 'Dragon claws', halb: 'Scythe of vitur', scythe: 'Scythe of vitur' }[act]).replace(act === 'halb' ? 'Scythe of vitur' : '\u0000', 'Crystal halberd'), spec: p.spec, regenIn: regenIn(p) } : {}) }), nHits = hits.length;
