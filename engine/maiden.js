@@ -371,8 +371,10 @@ export const ROLE_DEFAULT = {
 /** Duos (headless, tools/ppo): the trio mage's freezes with a scythe opener (Blert's fastest duos scythe up to the spawn), and the melee. */
 ROLE_DEFAULT[2] = { mage: { ...ROLE_DEFAULT[3].mage, seq: ['tbr', 'ralos', 'scythe'] }, melee: ROLE_DEFAULT[3].melee };
 PROC_ROLES[2] = [['mage', 'Freezer'], ['melee', 'Melee']];
-/** 5s (headless, tools/ppo): the 4s procedure (both freezers take every 1 and 2, as Blert's fastest 5s do) with a second melee. */
-ROLE_DEFAULT[5] = { ...ROLE_DEFAULT[4] };
+/** 5s (headless, tools/ppo): the 4s procedure (both freezers take every 1 and 2, as Blert's fastest 5s do) with a second melee;
+ *  after the 30s they all scythe and finish with the halberd. */
+const FIN5 = (q) => [...q.filter((a) => a !== 'chally' && a !== 'scythe'), 'qfin'];   // 5s: everyone finishes with the halberd (Blert: 3-4 halberd specs at the 30s + 17), from 8%
+ROLE_DEFAULT[5] = Object.fromEntries(Object.entries(ROLE_DEFAULT[4]).map(([r, d]) => [r, { ...d, s30: FIN5(d.s30) }]));
 PROC_ROLES[5] = [...PROC_ROLES[4], ['melee', 'Melee']];
 export const PROC_DEFAULT = { 2: ['mage', 'melee'], 3: ['mage', 'range', 'melee'], 4: ['north', 'south', 'range', 'melee'], 5: ['north', 'south', 'range', 'melee', 'melee'] };
 /** A role's default player (structured copy). */
@@ -1054,7 +1056,7 @@ export function runMaiden(players, team, rng, log = null, { target = team - 1, t
         if (Q.k >= Q.n || !barragePrim('pile', t)) { if (!last) { p.step++; continue; } a = 'scythe'; }
         else { Q.k++; return Q.n === 3 && Q.k === 1 ? 'chinpa' : 'chinp'; }   // the line stays until its chins are thrown
       }
-      if (trio && a === 'qfin') { a = !p.qfinDone && p.spec >= 30 && own(p, 'Crystal halberd') && hp * 100 <= MAX * (globalThis.__QFIN ?? 4) ? (p.qfinDone = true, 'challyf') : (quad ? qStrag(p, t) : null) || 'scythe'; }   // the halberd kept for the last hit (her at 4% or under)
+      if (trio && a === 'qfin') { a = !p.qfinDone && p.spec >= 30 && own(p, 'Crystal halberd') && hp * 100 <= MAX * (globalThis.__QFIN ?? (five ? 8 : 4)) ? (p.qfinDone = true, 'challyf') : (quad ? qStrag(p, t) : null) || 'scythe'; }   // the halberd kept for the last hit (her at 4% or under)
       if (quad && a === 'qspec') { a = !p.noZcb30 && (p.spec >= 75 || (AUTOSURGE && !p.surged && p.spec + SURGE >= 75)) ? 'zcbs' : !p.noClaw && p.spec >= 50 && own(p, 'Dragon claws') ? 'claws' : null; if (!a) { if (!last) { p.step++; continue; } a = 'scythe'; } }
       if (trio && (a === 'tfz' || a === 'tdps' || /^tclean:/.test(String(a)))) {
         const r = a === 'tfz' ? tfzPick(p, t) : a === 'tdps' ? tdpsPick(p, t) : tcleanPick(a);
