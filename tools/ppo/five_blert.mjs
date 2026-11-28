@@ -10,11 +10,11 @@ import { teamOf, optsOf, gearOf } from './team.mjs';
 const N = Number(process.argv[2] || 1000);
 const PRE = ['tbr', 'ralos', 'bp', 'tbr'];
 const BLERT5 = [
-  { seq: PRE, s70: ['ibs:S1', 'ibl:N3', 'tbr'], s50: ['ibs:N1', 'ibs:N2@70', 'ibs:N4b', 'zcbs', 'tbr'], s30: ['ibs:N1@50', 'ibs:N2', 'scythe', 'chally'], sp: true },
-  { seq: PRE, s70: ['ibl:S2', 'ibl:S3', 'tbr'], s50: ['ibs:S1@70', 'ibs:S2@70', 'ibs:N3@70', 'zcbs', 'tbr'], s30: ['ibs:S1@50', 'ibs:S2@70', 'ibs:S4a@70', 'scythe'], sp: true },
-  { seq: PRE, s70: ['ibl:N2', 'scyk:N1@70', 'scythe', 'tbr'], s50: ['tbr', 'tbr', 'tbr', 'zcbs', 'tbr'], s30: ['tbr', 'scythe', 'chally'], sp: true },
+  { seq: PRE, s70: ['ibs:S1', 'ibl:N3', 'tbr'], s50: ['ibs:N1', 'ibs:N2@70', 'ibs:N4b', 'zcbs', 'tbr'], s30: ['ibs:N1', 'ibs:N2', 'ibs:N4a', 'fin:7'], sp: true },
+  { seq: PRE, s70: ['ibl:S2', 'ibl:S3', 'tbr'], s50: ['ibs:S1@70', 'ibs:S2@70', 'ibs:N3@70', 'zcbs', 'tbr'], s30: ['ibs:S1', 'ibs:S2', 'ibs:S3', 'scythe'], sp: true },
+  { seq: PRE, s70: ['ibl:N2', 'scyk:N1@70', 'scythe', 'tbr'], s50: ['tbr', 'tbr', 'tbr', 'zcbs', 'tbr'], s30: ['tbr', 'fin:7'], sp: true },
   { seq: ['tbr', 'scythe'], s70: ['ibu:N4a', 'ibu:S4a', 'scythe', 'aya:S1@70', 'zcbs', 'scythe'], s50: ['scythe', 'claws', 'scyk:S1@70', 'scythe'], s30: ['scythe'], sp: true },
-  { seq: ['tbr', 'scythe'], s70: ['chally:N1@70', 'scythe'], s50: ['scythe', 'scythe', 'scythe', 'zcbs', 'scythe'], s30: ['scythe', 'chally'], sp: false },
+  { seq: ['tbr', 'scythe'], s70: ['chally:N1@70', 'scythe'], s50: ['scythe', 'scythe', 'scythe', 'zcbs', 'scythe'], s30: ['fin:7'], sp: false },
 ];
 const mk = () => BLERT5.map((p, k) => ({ seq: p.seq.slice(), s70: { seq: p.s70.slice() }, s50: { seq: p.s50.slice() }, s30: { seq: p.s30.slice() }, startSpec: 100, name: `P${k + 1}`, gear: gearOf(k), spells: { ancients: p.sp, veng: true, thralls: true, dc: true } }));
 const show = (name, f) => {
