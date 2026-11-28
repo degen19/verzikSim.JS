@@ -369,7 +369,10 @@ export const ROLE_DEFAULT = {
 /** Duos (headless, tools/ppo): the trio mage's freezes with a scythe opener (Blert's fastest duos scythe up to the spawn), and the melee. */
 ROLE_DEFAULT[2] = { mage: { ...ROLE_DEFAULT[3].mage, seq: ['tbr', 'ralos', 'scythe'] }, melee: ROLE_DEFAULT[3].melee };
 PROC_ROLES[2] = [['mage', 'Freezer'], ['melee', 'Melee']];
-export const PROC_DEFAULT = { 2: ['mage', 'melee'], 3: ['mage', 'range', 'melee'], 4: ['north', 'south', 'range', 'melee'] };
+/** 5s (headless, tools/ppo): the 4s procedure (both freezers take every 1 and 2, as Blert's fastest 5s do) with a second melee. */
+ROLE_DEFAULT[5] = { ...ROLE_DEFAULT[4] };
+PROC_ROLES[5] = [...PROC_ROLES[4], ['melee', 'Melee']];
+export const PROC_DEFAULT = { 2: ['mage', 'melee'], 3: ['mage', 'range', 'melee'], 4: ['north', 'south', 'range', 'melee'], 5: ['north', 'south', 'range', 'melee', 'melee'] };
 /** A role's default player (structured copy). */
 export const roleDefault = (team, role) => { const d = ROLE_DEFAULT[team][role]; return { role, seq: d.seq.slice(), s70: { seq: d.s70.slice() }, s50: { seq: d.s50.slice() }, s30: { seq: d.s30.slice() }, spells: { ...d.spells }, startSpec: 100 }; };
 /** What a role means to the engine (freezer side / DPS slot / where they stand on her). */
@@ -381,7 +384,7 @@ export function procedureOf(team, role) {
 /** The smart lines offered in a 3s / 4s phase list (with the plain hits). */
 export const PROC_HITS = () => [...['S1', 'N1', 'S2', 'N2', '3s', '4s', 'pile'].flatMap((id) => [`ib:${id}`, `ibs:${id}`]), 'ir:S2', 'scythe', ...['S1', 'N1', 'S2', 'N2'].map((id) => `scyk:${id}`), 'dinhs', 'chinp', 'chinpa', 'zcbs', 'claws', 'chally', 'fin', 'finz', 'surge', 'tbr', 'tba', 'bp', 'ax', 'lose'];
 /** The engine options for a 3s / 4s procedure run (spawn-dependent picks; 6 / 8 crabs a proc; full room). */
-export const procedureOpts = (team) => (team === 2 ? { plain: true, trio: true, spawnN: 4, standPct: 0, to: 0 } : team === 3 ? { plain: true, trio: true, spawnN: 6, standPct: 1.5, to: 0 } : { plain: true, trio: true, quad: true, spawnN: 8, standPct: 1.5, to: 0 });
+export const procedureOpts = (team) => (team === 2 ? { plain: true, trio: true, spawnN: 4, standPct: 0, to: 0 } : team === 5 ? { plain: true, trio: true, quad: true, spawnN: 10, standPct: 1.5, to: 0 } : team === 3 ? { plain: true, trio: true, spawnN: 6, standPct: 1.5, to: 0 } : { plain: true, trio: true, quad: true, spawnN: 8, standPct: 1.5, to: 0 });
 /** 5s: the stacked procedure (tested Nov 18) - short 70s freezes so those crabs come out of immunity as the 50s sceptre
  *  barrages go out and get frozen again with the new wave. P1 / P2 freeze from the east, P3 freezes then melees north,
  *  P4 (south, the S1 player) bursts the 4s, P5 (north) halberds the 70s N1. */
