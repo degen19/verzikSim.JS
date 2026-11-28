@@ -69,7 +69,14 @@ export function rollMaze(rng) {
 }
 
 // ---- running the maze (from the proc tick T; everyone's first move on T+5)
-/** Under player: teleported to column 6, two south of row A - ticks to the first tile by its column. */
-export const underToStart = (col) => (col >= 4 && col <= 8 ? 1 : col <= 3 || col <= 11 ? 2 : 3);
-/** Runners (after south of 3A on T+5, south of 5A on T+6): ticks from beside 5A to the first tile by its column. */
-export const runnersToStart = (col) => (col >= 3 && col <= 7 ? 1 : (col <= 2 || col <= 9) ? 2 : col <= 11 ? 3 : 4);
+/** Under player: teleported to column 6, two south of row A - ticks to the first tile by its column, running. */
+export const underToStart = (col) => Math.ceil(Math.max(Math.abs(col - 6), 2) / 2);
+/** The players above (owner): from south of its west end (column 1, 3 south of row A) they head for the middle of the
+ *  maze (column 6, just south of row A) in case it's a far-right maze - where they are after k moves. */
+const ABOVE_PATH = [[1, -3], [3, -1], [5, -1], [6, -1]];
+/** The players above k moves in click the first tile (column col, row A) as it lights and run to it from the next tick:
+ *  ticks until they're on it. */
+export const aboveToStart = (col, k) => {
+  const [x, y] = ABOVE_PATH[Math.min(k, ABOVE_PATH.length - 1)];
+  return Math.max(1, Math.ceil(Math.max(Math.abs(col - x), -y) / 2));
+};

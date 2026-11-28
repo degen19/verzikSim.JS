@@ -34,7 +34,7 @@ import { hit_chance } from './sim.js';
 import { ITEMS } from './gear.js';
 import { worn, bonuses, bestWorn } from './loadout.js';
 import { REDEMPTION_HEAL } from './supplies.js';
-import { rollMaze, underToStart, runnersToStart } from './sotemaze.js';
+import { rollMaze, underToStart, aboveToStart } from './sotemaze.js';
 
 export const SOTE_HP = { 5: 4000, 4: 3500, 3: 3000, 2: 3000, 1: 3000 };
 export const SOTE = { def: 200, defFloor: 100, mag: 250, rng: 250, atk: 250, str: 250,
@@ -450,17 +450,17 @@ export function runSote(players, team, rng, log = null, { upTo = 3, entry = 0, c
   let pendingStall = null, pendingSharks = [];
   let magicCount = 0, ball = null, skipAt = -1;
   const maulHits = [0, 0, 0];                       // mauls that hit, by phase     // the death ball: magic attacks since the last one, the ball in flight, her skipped attack
-  /** Running the maze (everyone, if anyone picked Run): a real maze is rolled. Everyone's first move is on T+5. The
-   *  player under (teleported to column 6, two south of row A) reaches the first tile in 1-3 ticks by its column - a
-   *  light shows there - and runs the best route from the next tick (a tick later on columns 12-13, so the runners are
-   *  no more than 3 ticks behind). Runners: south of 3A on T+5, south of 5A on T+6, then from the tick after the light
-   *  to the first tile (1-4 ticks by column) and along the same route; on row N they wait and click off on the next i3,
-   *  are off on the i0, she's attackable on the i1 and everyone swings on the i2. No maze damage; veng allowed; a shark
-   *  whenever below 85 HP. */
+  /** Running the maze (everyone, if anyone picked Run; owner): a real maze is rolled. Everyone's first move is on T+5.
+   *  The player under (teleported to column 6, two south of row A) reaches the first tile in 1-3 ticks by its column -
+   *  it lights. The players above head for the middle of the maze (south of column 6) - nobody knows the first tile in
+   *  advance - click it as it lights and run to it from the next tick; the player under waits on it until one of them
+   *  is 2 ticks away, then runs the best route (route[k] on go + k - 1), them a tile a tick behind. On row N they wait
+   *  and click off on the next i3, are off on the i0, she's attackable on the i1 and everyone swings on the i2. No maze
+   *  damage; veng allowed; a shark whenever below 85 HP. */
   const runMaze = (t, mSkip, live, under) => {
-    const mz = rollMaze(rng), u = underToStart(mz.start), r = runnersToStart(mz.start);
-    const light = t + 4 + u, leave = Math.max(t + 7, light + 1), onFirst = leave + r - 1;
-    const go = light + 1 + (r > 3 ? 1 : 0), onN = onFirst + mz.toN;
+    const mz = rollMaze(rng), u = underToStart(mz.start);
+    const light = t + 4 + u, onFirst = light + aboveToStart(mz.start, u);
+    const go = Math.max(light, onFirst - 2) + 1, onN = onFirst + mz.toN;
     let c = onN; while (instanceOf(c, entry) !== 3) c++;
     attackable = c + 2; nextAttack = c + 3; back[back.length - 1] = attackable;
     for (const p of live) { p.next = c + 3; p.thrallBack = true; p.mazeEatTill = c + 3; p.eatKeep = 0; p.noVengUntil = 0; p.ran = mazes.length; }   // ran: free to horn on the way out
