@@ -294,6 +294,12 @@ export function defaultMazes(pnecks, locator, team) {
 }
 export const MAZE_HOW = [['pneck', 'Pneck'], ['redemption', 'Redemption'], ['shark', 'Shark'], ['run', 'Run']];
 export const sharkSkipEats = (hp) => (SHARK_SKIP.find(([lo]) => hp >= lo) || [0, null])[1];
+/** Whether a shark skipper has the sharks and Guthix rest sips the skip takes from their HP (with the shark + rest first below SHARK_SKIP_MIN). */
+export function sharkSkipFed(p) {
+  const low = p.hp < SHARK_SKIP_MIN ? 1 : 0, from = low ? Math.min(99, p.hp + SHARK_HEAL + REST_HEAL) : p.hp;
+  const eats = Object.values(sharkSkipEats(from) || SHARK_SKIP[SHARK_SKIP.length - 1][1]);
+  return p.sharks >= low + eats.filter((x) => x === 'S').length && p.rests >= low + eats.filter((x) => x === 'G').length;
+}
 
 /**
  * One raid of Sotetseg with maze skips. players: [{name, gear (Gear tab player), prefire ('' or a PREFIRE key),
@@ -839,6 +845,19 @@ export function runSote(players, team, rng, log = null, { upTo = 3, entry = 0, c
           L.on && L(`t${t} ${c.name} heals other ${q.name} (+${give}): ${c.name} ${c.hp}, ${q.name} ${q.hp}`);
           break;
         }
+      }
+    }
+    // ---- a crossing they haven't the food for (owner; Blert: no duo dies on a maze, and top duos redemption skip most):
+    // near the proc (her last 9% before the maze), a shark skip without the sharks / rests it takes from their HP, or a
+    // phoenix necklace stall that kills them with no shark left to eat before it, becomes a redemption skip
+    // (a locator orb and a restore sip for it). Not in 5s, where Redemption doesn't get them through.
+    if (!blocked && mazes.length < 2 && kill == null && team > 1 && team < 5 && hp - stopAt <= MAX * ORB_DOWN_AT) {
+      const ph = mazes.length;
+      for (const p of alive()) {
+        if (!p.gear.locator || p.restores < 1 || (p.how[ph] !== 'shark' && p.how[ph] !== 'pneck')) continue;
+        if (!(p.how[ph] === 'shark' ? !sharkSkipFed(p) : p.sharks === 0 && stallDead(p.hp, p, alive().length - 1))) continue;
+        L.on && L(`t${t} ${p.name} hasn't the food for the ${p.how[ph] === 'shark' ? 'shark skip' : 'stall'} (HP ${p.hp}, ${p.sharks} sharks, ${p.rests} sips): a redemption skip instead`);
+        p.how = p.how.map((x, k) => (k === ph ? 'redemption' : x)); p.sharkMazes = p.sharkMazes.filter((k) => k !== ph);
       }
     }
     // ---- before a redemption skip: there's no time to orb down after the proc, so in the phase before it they pop 1-2
