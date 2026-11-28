@@ -892,7 +892,7 @@ export function runMaiden(players, team, rng, log = null, { target = team - 1, t
    *  11x11 takes in the most other crabs; that crab low (under 30) or none on its own: Maiden, from the tile next to her
    *  that covers the most crabs. -> {key ('maiden' for her), pos, side} */
   const DIN_LOW = 30;
-  const dinPick = (ahead = 0, skip = null) => {
+  const dinPick = (ahead = 0, skip = null, chosen = false) => {
     // ahead: the pick a few ticks from now (the crabs that are walking moved on; nothing else changes); skip: a crab left to a scythe
     const live = crabs.filter((q) => q.alive && q.leaked == null && !(skip && skip.has(q.key) && q.hp <= 30)).map((q) => { if (skip && skip.has(q.key)) q = { ...q, hp: q.hp - 30 }; if (!ahead) return q; const c = { ...q }; for (let k = 1; k <= ahead; k++) { if (curT + k <= c.frozenTo) continue; const sw = c.y + 1; c.x -= 1; if (sw < SWROW) c.y += 1; else if (sw > SWROW) c.y -= 1; } return c; }).filter((q) => !adjacent(q));
     const blocked = (x, y) => x < 0 || y < 0 || x > 27 || y > 23 || (x >= MT.x && x <= mx1 && y >= MT.y && y <= my1);
@@ -915,7 +915,7 @@ export function runMaiden(players, team, rng, log = null, { target = team - 1, t
     const tiles = (sd) => (sd === 'west' || sd === 'east' ? ['north tile', 'south tile'] : ['west tile', 'east tile']);
     // per target: the tile that reaches the most crabs (then the most value); then the target worth the most
     const under = ([x, y]) => live.some((q) => x >= q.x && x <= q.x + 1 && y >= q.y && y <= q.y + 1);   // not standing under a crab
-    const SIDES_OF = (c) => (c.id === 'S2' ? ['west'] : c.id === 'S1' ? ['north', 'west'] : Object.keys(SIDES));   // an S2 from its west, an S1 from its north / west
+    const SIDES_OF = (c) => (c.id === 'S2' ? ['west'] : c.id === 'S1' ? ['north', 'west'] : c.id === 'N2' ? ['south'] : Object.keys(SIDES));   // an S2 from its west, an S1 from its north / west, an N2 from its south (the owner)
     const walking = live.filter((q) => /^[NS][12]$/.test(q.id) && T > q.frozenTo && !inPile(q) && reachOf(q, T) <= T + ((globalThis.__DW || {}).reach ?? 4) && q.hp <= ((globalThis.__DW || {}).tierhp ?? 2 * SPLAT));   // about to reach her, and the double hit can finish it
     const pool = live.filter((q) => /^[NS][123]$/.test(q.id)).filter((q) => !(q.rushed && !clumpDone(q)));   // never the ice-rushed crab before the 4s barrage re-freezes it
     const opts = [];
@@ -927,6 +927,14 @@ export function runMaiden(players, team, rng, log = null, { target = team - 1, t
     const maxN = Math.max(0, ...opts.map((o) => o.n)), near1 = opts.filter((o) => o.n >= maxN - ((globalThis.__DW || {}).nslack ?? 1));   // reach first: within a crab of the most it can reach
     let best = null, bs = -1; for (const o of near1) if (o.sc > bs) { bs = o.sc; best = o; }
     if (best) best.value = bs;
+    if (chosen && best && globalThis.__dinChoose) {   // a learned pick (tools/ppo) among every target and tile, the rule's own pick marked
+      const all = [];
+      for (const c of pool) for (const sd of SIDES_OF(c)) SIDES[sd](c).forEach((pos) => { if (blocked(...pos) || under(pos)) return; all.push({ key: c.key, pos, n: live.filter((q) => near(pos, q)).length, sc: worth(c, pos), side: sd, tgt: c }); });
+      for (let y = MT.y; y <= my1; y++) { const pos = [mx1 + 1, y]; if (blocked(...pos) || under(pos)) continue; all.push({ key: 'maiden', pos, n: live.filter((q) => near(pos, q)).length, sc: worth('maiden', pos), side: 'her', tgt: null }); }
+      const k = globalThis.__dinChoose({ t: curT, all, best, maxN, live });
+      const o = all[k];
+      if (o && !(o.key === best.key && o.pos[0] === best.pos[0] && o.pos[1] === best.pos[1])) return { key: o.key, pos: o.pos, n: o.n, value: o.sc, side: `${o.side} (${o.pos.join(',')})` };
+    }
     return best;
   };
   const finzPick = (p, t, X, dflt0) => {
@@ -1021,7 +1029,7 @@ export function runMaiden(players, team, rng, log = null, { target = team - 1, t
           var strag, snap = { cr: crabs.map((c) => [c, c.scyBy, c.claim]), dd: p.dpsD ? Object.fromEntries(Object.entries(p.dpsD).map(([k, v]) => [k, new Set(v)])) : undefined }; const sw0 = dpsSwing(p, t); var swK = /^sc[a-z]+:/.test(sw0) ? sw0.split(':')[1] : null;   // a look at their swing: undone if the Dinh's goes instead (a straggler it 'took' is the other DPS's again)
           strag = new Set([...(/^sc[a-z]+:/.test(sw0) ? [sw0.split(':')[1]] : []), ...crabs.filter((c) => hits.some((h) => h.t >= t && h.parts && h.parts.some((x) => x.c === c))).map((c) => c.key), ...planOf(latestWave(), t).left.map((id) => `${id}@${latestWave()}`)]); const now = dinPick(0, strag), later = dinPick(5, strag), cap = t + 5 > st.proc50 + 30;   // stragglers being scythed (this swing, or a teammate's in flight): compare without them
           if (globalThis.__dinV) globalThis.__dinV.push({ t, now: now && [now.key, Math.round(now.value)], later: later && [later.key, Math.round(later.value)], skip: [...strag] });
-          if (!cap && now && later && later.value >= now.value * 0.97) { L.on && L(`t${t} ${p.name} holds the Dinh's (worth ${Math.round(later.value)} a swing later vs ${Math.round(now.value)} now)`); p.sw50 = (p.sw50 || 0) + 1; p.dinHeld = (p.dinHeld || 0) + 1; return sw0; }
+          if (!cap && now && later && (globalThis.__dinPolicy ? globalThis.__dinPolicy({ t, team, proc, proc50: st.proc50, split, sw50: p.sw50 || 0, spec: p.spec, now, later, hp, crabs, reach: (c) => reachOf(c, t) }) : later.value >= now.value * 0.97)) { L.on && L(`t${t} ${p.name} holds the Dinh's (worth ${Math.round(later.value)} a swing later vs ${Math.round(now.value)} now)`); p.sw50 = (p.sw50 || 0) + 1; p.dinHeld = (p.dinHeld || 0) + 1; return sw0; }
           for (const [c, sb, cl] of snap.cr) { c.scyBy = sb; c.claim = cl; } p.dpsD = snap.dd;
         } else
         if (((p.sw50 || 0) < N && !late && !(thaw && (p.sw50 || 0) >= ((globalThis.__DW || {}).thawAfter ?? 2))) || (p.sw50 || 0) < 1) { p.sw50 = (p.sw50 || 0) + 1; return dpsSwing(p, t); }
@@ -1031,7 +1039,7 @@ export function runMaiden(players, team, rng, log = null, { target = team - 1, t
         }
         if (typeof strag !== 'undefined' && strag && swK) strag.delete(swK);   // the Dinh's goes instead of that scythe: its crab is fair game for the splash
         if (p.dinHeld) ovr(`${p.name}: Dinh's ${p.dinHeld} swing${p.dinHeld > 1 ? 's' : ''} later than listed`);
-        const tg = dinPick(0, typeof strag !== 'undefined' ? strag : null); p.dinDone = true; p.dinPos = tg ? tg.pos : null; a = tg ? `dinhs:${tg.key}` : 'scythe';
+        const tg = dinPick(0, typeof strag !== 'undefined' ? strag : null, true); p.dinDone = true; p.dinPos = tg ? tg.pos : null; a = tg ? `dinhs:${tg.key}` : 'scythe';
         if (tg) L.on && L(`t${t} ${p.name}: Dinh's after ${p.sw50 || 0} scythe(s) (${(split * 0.6).toFixed(1)}s split: up to ${N}${late && (p.sw50 || 0) < N ? '; the latest it can go' : ''}) - on ${tg.key === 'maiden' ? 'Maiden' : tg.key}, from ${tg.side}`);
       }
       if (trio && (a === 'finz' || /^finz:/.test(String(a)))) { const t3 = String(a).split(':')[1]; a = finzPick(p, t, t3 == null || t3 === '' ? null : Number(t3), own(p, 'Scythe of vitur') && p.dps != null ? 'scythe' : 'tbr'); }
