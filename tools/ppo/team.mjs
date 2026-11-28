@@ -12,7 +12,9 @@ export function gearOf(k) {
 }
 
 export function teamOf(team) {
-  return PROC_DEFAULT[team].map((r, k) => ({ ...roleDefault(team, r), ...procedureOf(team, r), name: `P${k + 1}`, gear: gearOf(k) }));
+  const ps = PROC_DEFAULT[team].map((r, k) => ({ ...roleDefault(team, r), ...procedureOf(team, r), name: `P${k + 1}`, gear: gearOf(k) }));
+  if (team === 2) ps[0].gear.weapons.push('Obligator');   // duo freezers carry an Obligator (Blert, November 2026)
+  return ps;
 }
 
 export const optsOf = (team) => ({ ...procedureOpts(team), maxTick: 600, target: team - 1 });

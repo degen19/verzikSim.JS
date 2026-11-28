@@ -86,7 +86,7 @@ export const ITEMS = {
   'Elder maul':           item('weapon', [0, 0, 135, 0, 0], undefined, { str: 147, speed: 6, two_handed: true, spec: 50 }),   // Pulverize: +25% accuracy, -35% Defence on a hit
   'Bandos godsword':      item('weapon', [0, 132, 80, 0, 0], undefined, { str: 132, speed: 6, two_handed: true, spec: 50 }),   // Warstrike: 2x accuracy (vs slash), max x1.1 x1.1, drains Defence (then other stats) by the damage
   'Sulphur blades':       item('weapon', [11, 72, 0, 0, 0], undefined, { str: 64, speed: 4 }),
-  'Obligator':            item('weapon', [22, -8, 120, 0, 0], [0, 16, 0, 3, 8], { str: 40, pray: 3, speed: 3, two_handed: true }),   // formerly "Breaker". Smash (3t) only; the charged 5t Thrust (up to 3 targets in a line, best of 2+ rolls, +20% on size-2 targets) is a to-do
+  'Obligator':            item('weapon', [22, -8, 120, 0, 0], [0, 16, 0, 3, 8], { str: 40, pray: 3, speed: 3, two_handed: true }),   // formerly "Breaker". Smash (3t); Maiden also has the charged 5t Thrust (engine/maiden.js oblT)
   'Swift blade':          item('weapon', undefined, undefined, { speed: 3 }),
 };
 // elite void set effects (all four pieces): ranged +10% accuracy, +12.5% damage

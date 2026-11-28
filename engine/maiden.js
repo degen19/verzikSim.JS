@@ -241,6 +241,8 @@ export const ATTACKS = {
   scythe: { label: 'Scythe', weapon: 'Scythe of vitur', style: 'melee', speed: 5, delay: 1, code: 'S' },
   scys: { label: 'Scythe (crab + her)', weapon: 'Scythe of vitur', style: 'melee', speed: 5, delay: 1, code: 'S', crab: true },   // 'scys:N2@70:N' - a crab leaking the tick it lands: from its north (crab 100% + 50%, her 25%) or south (100% + 25%, her 50%)
   clawc: { label: 'Claw spec (crab)', weapon: 'Dragon claws', style: 'melee', speed: 4, delay: 1, spec: 50, code: 'C', crab: true },   // (trio DPS) a loose crab the mage can't freeze: only the claw player hits it
+  oblS: { label: 'Obligator smash', weapon: 'Obligator', style: 'melee', speed: 3, delay: 1, code: 'OS' },   // one target, no passive: the duo freezer's tick fix (3 ticks)
+  oblT: { label: 'Obligator thrust', weapon: 'Obligator', style: 'melee', speed: 5, delay: 1, code: 'OT', crab: true },   // 'oblT:N4@70' - a 3x1 line from their tile: the target and up to 2 more on or behind it; best of 2 damage rolls, +20% a tile a target fills past the first (crab 2, her 3)
   aya: { label: 'Eye of ayak', weapon: 'Eye of ayak', style: 'magic', speed: 3, delay: 0, code: 'AY', crab: true },   // (trio mage) its own attack on a frozen 1 (no 3s: between the S2 and the 4s) - max approximated as a blitz's 26
   wait: { label: 'Wait a tick', weapon: null, style: null, speed: 1, delay: 0, code: '' },   // (trio mage) holding for a clump
   lose: { label: 'Lose 1 tick', weapon: null, style: null, speed: 1, delay: 0, code: '' },   // no attack: the next one goes a tick later
@@ -984,6 +986,19 @@ export function runMaiden(players, team, rng, log = null, { target = team - 1, t
     return dflt;
   };
   /** The player's next attack: their list in turn (the last repeats), skipping what they can't do. */
+  /** Duo freezer between freezes, after the 70s (Blert's fastest duos): back on the partner's tick with 3-tick Obligator smashes
+   *  when 2 off (one) or 4 off (two), else an Obligator thrust when its line catches 2+ crabs, else a scythe. On tick at 60% of
+   *  these (Blert 62%); 1 / 3 off left as they are (more on tick costs the sim time: it has no reward for hits landing together). */
+  const duoFill = (p, t, a) => {
+    const mate = ps.find((q) => q !== p && q.dps != null), o = mate && mate.lastAtk != null ? (((t - mate.lastAtk) % 5) + 5) % 5 : 0;
+    if (globalThis.__duoO && proc != null) globalThis.__duoO[o] = (globalThis.__duoO[o] || 0) + 1;
+    if (proc != null && own(p, 'Obligator') && !globalThis.__DUO_NOFIX) {   // (testing) __DUO_FIX1 / __DUO_O3 'smash' | 'wait': fix 1 / 3 off too
+      if (o === 3 && globalThis.__DUO_O3 === 'wait') return 'wait';
+      if (o === 2 || o === 4 || (o === 1 && globalThis.__DUO_FIX1) || (o === 3 && globalThis.__DUO_O3 === 'smash')) return 'oblS';
+    }
+    if (own(p, 'Obligator') && !globalThis.__DUO_NOTHRUST) { const pk = oblPick(t); if (pk && pk.n >= 2) { p.oblPk = pk; return `oblT:${pk.key}`; } }
+    return own(p, 'Scythe of vitur') ? 'scythe' : a;
+  };
   const nextAct = (p, t) => {
     if (p.force) { const f = p.force; p.force = null; if (p.step < p.seq.length - 1) p.step++; return f; }   // a preload: takes this slot
     for (;;) {
@@ -1245,6 +1260,30 @@ export function runMaiden(players, team, rng, log = null, { target = team - 1, t
     if (['chin', 'chin4', 'chinp', 'chinpa', 'qchin'].includes(k)) return own(p, 'Scythe of vitur') ? 'scythe' : 'tbr';
     return a;
   };
+  /** An Obligator thrust from a tile next to a target, facing it: the first 3 targets the 3-tile line crosses, each with how many of its tiles it fills. */
+  const oblLine = (pos, [dx, dy]) => {
+    const tg = [];
+    for (let k = 1; k <= 3; k++) {
+      const x = pos[0] + dx * k, y = pos[1] + dy * k;
+      const c = crabs.find((q) => q.alive && q.leaked == null && x >= q.x && x <= q.x + 1 && y >= q.y && y <= q.y + 1), her = x >= MT.x && x <= mx1 && y >= MT.y && y <= my1;
+      const hit = c ? tg.find((u) => u.c === c) : her ? tg.find((u) => u.maiden) : null;
+      if (hit) hit.n++; else if (c) tg.push({ c, n: 1 }); else if (her) tg.push({ maiden: true, n: 1 });
+      if (k === 1 && !tg.length) return [];
+    }
+    return tg.slice(0, 3);
+  };
+  /** The duo freezer's best thrust: every crab by her (and her) from each side, the line that catches the most crabs (then the most crab HP). */
+  const oblPick = (t) => {
+    const stand = (x, y) => x >= 0 && y >= 0 && x <= 27 && y <= 23 && !(x >= MT.x && x <= mx1 && y >= MT.y && y <= my1) && !crabs.some((q) => q.alive && x >= q.x && x <= q.x + 1 && y >= q.y && y <= q.y + 1);
+    let best = null;
+    const tries = crabs.filter((q) => q.alive && q.leaked == null).flatMap((q) => [[q.x - 1, q.y, 1, 0], [q.x - 1, q.y + 1, 1, 0], [q.x + 2, q.y, -1, 0], [q.x + 2, q.y + 1, -1, 0], [q.x, q.y - 1, 0, 1], [q.x + 1, q.y - 1, 0, 1], [q.x, q.y + 2, 0, -1], [q.x + 1, q.y + 2, 0, -1]].map((v) => [q.key, ...v]));
+    for (const [key, x, y, dx, dy] of tries) {
+      if (!stand(x, y)) continue;
+      const tg = oblLine([x, y], [dx, dy]), n = tg.filter((u) => u.c).length, hpv = tg.reduce((u, v) => u + (v.c ? Math.min(v.c.hp, 40) : 20), 0);
+      if (n && (!best || n > best.n || (n === best.n && hpv > best.hpv))) best = { key, pos: [x, y], tg, n, hpv };
+    }
+    return best;
+  };
   const crabHit = (t, p, a, k) => {
     const A = atkOf(a), tr = trace ? { t, i: p.i, code: A.code } : null;
     if (A.spec) { p.spec -= A.spec; L.on && L(`t${t} ${p.name} ${A.label} (${p.spec}% left)`); }
@@ -1278,6 +1317,11 @@ export function runMaiden(players, team, rng, log = null, { target = team - 1, t
       pos = side === 'N' ? [prim.x, prim.y - 1] : side === 'S' ? [prim.x, prim.y + 2] : [prim.x + 2, prim.y + 1];   // a leaking crab from its north / south; else from its east
       const r = scytheArc(p, prim, pos);
       parts = r.parts; label = `scythe on ${prim.key}${side ? ` from its ${side === 'N' ? 'north' : 'south'}` : ''} ${r.text}`; kind = 'scythe';
+    } else if (k === 'oblT') {                         // Obligator thrust: the line oblLine picked
+      const pk = p.oblPk || oblPick(t); p.oblPk = null; pos = pk.pos; aim = pk.key;
+      const [ch, mx] = melee(p, 'Obligator', 2, CRAB.def), [chM, mxM] = melee(p, 'Obligator', 2, def);
+      parts = pk.tg.map((x) => { const c0 = x.maiden ? chM : ch, m0 = Math.floor((x.maiden ? mxM : mx) * (1 + 0.2 * (x.n - 1))), d = sure || rng.random() < c0 ? Math.max(1, Math.max(rng.randint(0, m0), rng.randint(0, m0))) : 0; return x.maiden ? { maiden: true, d } : { c: x.c, d }; });
+      label = `Obligator thrust ${parts.map((x) => `${x.maiden ? 'Maiden' : x.c.key} ${x.d}`).join('/')}`;
     } else if (k === 'clawc') {                        // claw spec on a crab: the four hits on it
       const prim = crabRef(crabOf(a)); pos = [prim.x + 2, prim.y + 1]; aim = prim.key;
       const [ch, mx] = melee(p, 'Dragon claws', 1, CRAB.def), r = clawRolls(sure ? 1 : ch, mx, rng);
@@ -1460,11 +1504,13 @@ export function runMaiden(players, team, rng, log = null, { target = team - 1, t
       if (first) p.prefireT = t;
       curT = t;
       let a = nextAct(p, t);
-      if (duo && a === 'tbr' && !first && p.dps == null && own(p, 'Scythe of vitur')) a = 'scythe';   // duo freezers scythe between freezes (Blert: 46 scythes to 4 tbows a room)
+      if (duo && (a === 'tbr' || a === 'scythe') && !first && p.dps == null) a = duoFill(p, t, a);
       if ((ignore30 && st.proc30 != null) || IGN.size) a = offCrabs(p, a);   // (option) after the 30s proc nobody goes after a crab walking in - freezes still go
       const A = atkOf(a), k = a.split(':')[0];
       if (a === 'lose') { L.on && L(`t${t} ${p.name} loses a tick`); p.next = t + 1; continue; }
       if (a === 'wait') { p.next = t + 1; continue; }
+      p.lastAtk = t;
+      if (k === 'oblT') { crabHit(t, p, a, k); continue; }
       if (k === 'dinhs' || k === 'chin' || k === 'chin4' || k === 'chinp' || k === 'chinpa' || k === 'scyc' || k === 'scyk' || k === 'scys' || k === 'clawc' || (k === 'chally' && crabOf(a))) { crabHit(t, p, a, k); continue; }
       if (k === 'ir') {                                // Ice rush: one crab - frozen 8 ticks on the cast (if it can be), the damage when it lands
         const c = crabRef(id4(crabOf(a))), tr = trace ? { t, i: p.i, code: 'IR', what: `Ice rush → ${crabOf(a)}` } : null;
@@ -1530,6 +1576,10 @@ export function runMaiden(players, team, rng, log = null, { target = team - 1, t
         const parts = ch.map((c) => (rng.random() < c ? Math.max(1, rng.randint(0, mx)) + Math.floor(mx / 10) : 0)), d = parts[0] + parts[1]; used(a, d > 0);
         if (tr) Object.assign(tr, { dmg: d, acc: ch[0], what: `Halberd spec ${parts.join('/')}` });
         go({ amt: d, label: `Halberd spec ${parts.join('/')}` });
+      } else if (a === 'oblS') {
+        const [ch, mx] = melee(p, A.weapon, 2, def), d = roll(rng, ch, mx);
+        if (tr) Object.assign(tr, { dmg: d, acc: ch, exp: hitMV(ch, mx), what: `Obligator smash ${d}` });
+        go({ amt: d, exp: hitMV(ch, mx)[0], v: hitMV(ch, mx)[1], label: `Obligator smash ${d}` });
       } else if (a === 'claws') {
         const [ch, mx] = melee(p, A.weapon, 1, def), parts = clawRolls(ch, mx, rng), d = parts.reduce((x, y) => x + y, 0); used(a, d > 0);
         if (tr) Object.assign(tr, { dmg: d, acc: ch, what: `Claw spec ${parts.join('/')}` });
