@@ -24,9 +24,10 @@ const show = (name, f) => {
   const m = (a) => (a.reduce((x, y) => x + y, 0) / a.length).toFixed(1);
   console.log(`${name.padEnd(16)} dead ${(s / N).toFixed(1)} leaks ${(l / N).toFixed(2)} procs ${m(pr[0])} / ${m(pr[1])} / ${m(pr[2])}`, Object.keys(sk).length ? 'skips: ' + Object.entries(sk).slice(0, 5).map(([k, v]) => `${k} x${v}`).join(', ') : '');
 };
-/** A room real teams would reset: the 50s off its window (24-26 ticks after the 70s, as the blitzes run out) or a 50s 2
- *  leaking at 90+ HP. Reads the room trace for the leak. */
-const RESET = { lo: 24, hi: 26, hp: 90 };
+/** A room real teams would reset: the 50s off its window (Blert's 50 fastest: 25 ticks after the 70s in 49, 24 in one,
+ *  never 26 - a 70s crab blitzed on first tick steps off its spawn on +26, so the 50s barrage doesn't stack it) or a 50s
+ *  2 leaking at 90+ HP. Reads the room trace for the leak. */
+const RESET = { lo: 24, hi: 25, hp: 90 };
 function verdict(r, room) {
   if (r.proc50 == null) return 'no 50s';
   const g = r.proc50 - r.proc;
