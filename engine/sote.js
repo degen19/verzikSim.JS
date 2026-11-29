@@ -202,10 +202,10 @@ export const HORN_TICK = 8;                                       // a phase 1 h
 export const ORB_DOWN_AT = 0.09;  // a redemption skipper orbs down regardless once she's within 9% (of her HP) of the maze
 export const ZCB_MARGIN = 100;    // P1 / P2: no ZCB unless its ruby (+ this for the team's hits as it flies) fits before the maze
 // ---- the death ball: every 11th magic attack (after 10 magic orbs - melees and splits don't count) is a ball at a
-// random player instead. She skips her next attack, attacks as normal after that, and the ball lands on the tick of what
+// random player instead. She skips her next attack, attacks as normal after that, and the ball lands the tick after what
 // would be her third attack after it. Its damage is shared by the players standing on it (by players alive / sharing):
 export const BALL = { 5: { 5: 14, 4: 21, 3: 38, 2: 87, 1: 350 }, 4: { 4: 17, 3: 31, 2: 70, 1: 280 }, 3: { 3: 23, 2: 52, 1: 210 }, 2: { 2: 35, 1: 140 }, 1: { 1: 70 } };
-export const BALL_EVERY = 10, BALL_LANDS = 15;
+export const BALL_EVERY = 10, BALL_LANDS = 16;
 // backups stand down once her Defence is at or below this: 100 = only at the floor; 130 = 'only back up if the primary
 // maul misses' (one landed maul: 200 -> 130; Barrage + maul: 111)
 export const BACKUP_DEF = 100;
