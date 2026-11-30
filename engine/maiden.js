@@ -475,7 +475,7 @@ function clawRolls(ch, mx, rng) {
  * stalled Vengeance landing with a scythe; 'thrall'; 'veng': a Vengeance on a tick of its own), hp (after the proc's tick), def, specs
  * ({code: [used, landed]}), maulsLanded, vengs, skipped ([{i, a}] attacks skipped), dmg: {kind: total}}.
  */
-export function runMaiden(players, team, rng, log = null, { target = team - 1, trace = null, maxTick = 400, hps = null, stall = true, to = 70, room = null, skip = null, sure = false, plain = false, ignore30 = false, ignoreCrabs = null, crabDelay = 0, aoeBox = false, aoe = 'sw', path = 'row', stop50 = null, trio = false, spawnN = null, standPct = 3.5, quad = false, autoSurge = null } = {}) {
+export function runMaiden(players, team, rng, log = null, { target = team - 1, trace = null, maxTick = 400, hps = null, stall = true, to = 70, room = null, skip = null, sure = false, plain = false, ignore30 = false, ignoreCrabs = null, crabDelay = 0, aoeBox = false, aoe = 'sw', path = 'row', stop50 = null, trio = false, spawnN = null, spawnW = null, standPct = 3.5, quad = false, autoSurge = null } = {}) {
   const five = quad && team === 5;   // 5s: the Dinh's goes as soon as it's allowed - no holding for a better swing later (PPO; -0.94 +-0.14)
   const duo = trio && !quad && team === 2;   // duos (Blert's fastest): the freezer takes a 1 then the clumps, the DPS every 1 / 2
   const AUTOSURGE = autoSurge ?? !trio;   // 3s / 4s procedures: a surge only where their list says (the 'surge' line)   // trio: the trio guide's spawn-dependent picks (tfz / tdps / tclean / tdin / finz); spawnN: that many random spawns a wave (trios: 6)   // stop50 (plain): {by: player index, ticks} - that player scythes the standalone 70s S1 once if the 50s risks coming under `ticks` after the 70s   // (testing) aoe: 'sw' SW tile in the 3x3 / 'fp' any tile in it (OpenRune) / 'box'; path: 'row' to her SW row / 'overlap' until its tiles overlap her rows   // crabDelay: extra ticks before a new crab's first step (testing)   // sure: every spec and freeze lands; plain: none of the testing rules (HOLD, CHASE, EARLY50, the S2 clump) - freezers stand for the 70s too   // to: 70 / 50 / 30 - the proc the run ends on, 0 - her death; room: [] for the crabs each tick   // hps: [] for her HP at the end of each tick
@@ -1122,7 +1122,17 @@ export function runMaiden(players, team, rng, log = null, { target = team - 1, t
   const adjacent = (c) => { const gx = Math.max(MT.x - (c.x + 1), c.x - mx1, 0), gy = Math.max(MT.y - (c.y + 1), c.y - my1, 0); return Math.max(gx, gy) <= 1 && !(gx === 1 && gy === 1); };
   const spawn = (t, wave) => {
     let ids = Object.keys(SPAWNS).filter((id) => !(skip || []).includes(id));
-    if (spawnN && spawnN < ids.length) { const pool = ids.slice(), pick = []; while (pick.length < spawnN) pick.push(pool.splice(rng.randint(0, pool.length - 1), 1)[0]); ids = ids.filter((id) => pick.includes(id)); }   // random spawns (scales under 5)
+    if (spawnN && spawnN < ids.length) {   // random spawns (scales under 5); spawnW: each spot's weight (Blert's fastest rooms by scale), else even
+      const pool = ids.slice(), pick = [], w = (id) => spawnW[id] ?? 0;
+      while (pick.length < spawnN && !spawnW) pick.push(pool.splice(rng.randint(0, pool.length - 1), 1)[0]);
+      while (pick.length < spawnN) {
+        const tot = pool.reduce((s, id) => s + w(id), 0);
+        let r = rng.randint(0, Math.max(1, Math.round(tot * 1000)) - 1) / 1000, k = 0;
+        while (k < pool.length - 1 && (r -= w(pool[k])) >= 0) k++;
+        pick.push(pool.splice(k, 1)[0]);
+      }
+      ids = ids.filter((id) => pick.includes(id));
+    }
     for (const id of ids) { const [x, y] = SPAWNS[id]; crabs.push({ id, wave, key: `${id}@${wave}`, x, y, hp: CRAB_HP[team] || 100, frozenTo: -1, immuneTo: -1, alive: true, born: t, entered: t, idx: rng.randint(0, 32767) }); }
     L.on && L(`t${t} ${ids.length} crabs spawn: ${ids.join(' ')}`);
   };
