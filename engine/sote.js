@@ -40,6 +40,26 @@ export const SOTE_HP = { 5: 4000, 4: 3500, 3: 3000, 2: 3000, 1: 3000 };
 export const SOTE = { def: 200, defFloor: 100, mag: 250, rng: 250, atk: 250, str: 250,
   defMelee: 70, defMagic: 30, defRanged: 150, accMelee: 0, accMagic: -10, accRanged: -10 };
 export const FIRST_ATTACK = 6, ATTACK_EVERY = 5, ORB_DELAY = 7, PRAYER_OFF = 4;   // an orb that hits them unprayed on t: prayer off t+1 - t+4, back up on t+5
+// an orb splits on its last tick in the air (the tick before it lands - when the game sends the splits), from the player it's
+// about to hit to up to 2 others: each starts 15 cycles in and lands on the tick it arrives (rounded up). Ranged flies 201
+// cycles (8 ticks: the orb's cast + 14); Magic 21 + 30 a tile between the two (at least 3): 5 tiles + 13, 6 + 14, 7 + 15
+// (the raid recordings, 29 Nov: 160 of 196 Ranged, 163 of 203 Magic). Tiles: where each team stands (the server's SPOTS).
+export const SPLIT_DELAY = 15, SPLIT_RANGE_FLIGHT = 201, SPLIT_MAGE_BASE = 21, SPLIT_MAGE_TILE = 30, SPLIT_MAGE_MIN = 3;
+export const SPOTS = {
+  5: [[3279, 4325], [3276, 4326], [3282, 4326], [3282, 4330], [3277, 4331]],
+  4: [[3282, 4330], [3277, 4331], [3276, 4326], [3281, 4325]],
+  3: [[3281, 4325], [3282, 4330], [3276, 4326]],
+  2: [[3281, 4325], [3276, 4326]],
+  1: [[3276, 4326]],
+};
+/** A split's flight in client cycles, from player slot a to b of a team. */
+export function splitFlight(team, a, b, style) {
+  if (style === 'range') return SPLIT_RANGE_FLIGHT;
+  const [x0, y0] = SPOTS[team][a], [x1, y1] = SPOTS[team][b];
+  return SPLIT_MAGE_BASE + SPLIT_MAGE_TILE * Math.max(SPLIT_MAGE_MIN, Math.abs(x0 - x1), Math.abs(y0 - y1));
+}
+/** The tick a split sent on t lands: the tick it arrives, rounded up. */
+export const splitLands = (t, flight) => t + Math.ceil((SPLIT_DELAY + flight) / 30);
 export const MELEE_MAX = 45, ORB_MAX = 50, VENG_CD = 50;
 export const MAZE_AT = [2 / 3, 1 / 3];
 export const SOLO_UNDER = 14;                    // solos are picked as the under first: the skip after it is 14 ticks later
@@ -979,15 +999,17 @@ export function runSote(players, team, rng, log = null, { upTo = 3, entry = 0, c
         if (!prayed && d > 0) { hurt(t, p, d); vengHit(t, p, d, 'orb'); }
       }
       if (hitHere) p.prayOffUntil = t + PRAYER_OFF + 1;                 // an orb that hit them unprayed turns their prayer off
-      if (mazes.length !== mz0) break;                              // that veng procced the maze: no split
-      for (const o of mine.filter((x) => !x[3])) {                    // the first orb on a player splits
-        const others = rng.shuffle(alive().filter((q) => q !== p)).slice(0, 2);
-        const styles = rng.random() < 0.5 ? ['range', 'mage'] : ['mage', 'range'];
-        others.forEach((q, j) => orbs.push([t + ORB_DELAY, q, styles[j], true]));
-        if (others.length) L.on && L(`t${t} orb splits -> ${others.map((q, j) => `${q.name} (${styles[j]})`).join(', ')}, landing t${t + ORB_DELAY}`);
-      }
     }
     orbs = orbs.filter((o) => o[0] !== t);
+    // orbs landing next tick split now, from the player they're about to hit (a maze proc then clears them with the rest)
+    if (kill == null && !blocked) for (const o of orbs.filter((x) => x[0] === t + 1 && !x[3] && !x[1].dead)) {
+      const p = o[1];
+      const others = rng.shuffle(alive().filter((q) => q !== p)).slice(0, 2);
+      const styles = rng.random() < 0.5 ? ['range', 'mage'] : ['mage', 'range'];
+      const lands = others.map((q, j) => splitLands(t, splitFlight(team, p.i, q.i, styles[j])));
+      others.forEach((q, j) => orbs.push([lands[j], q, styles[j], true]));
+      if (others.length) L.on && L(`t${t} orb splits -> ${others.map((q, j) => `${q.name} (${styles[j]}, landing t${lands[j]})`).join(', ')}`);
+    }
     // ---- the death ball lands: shared if everyone can take their share (splitBall), else the target tick-eats it - the
     // hit takes them to 0 and food that tick lands before the death check: a Guthix rest if they have one (to 5 HP, no
     // attack delay - it's a potion), else a shark (to 20 HP, no attack for 3 ticks); with neither, tick-healed (a 3-tick
