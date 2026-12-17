@@ -10,7 +10,7 @@ import { Player, roll_attack, hit_chance, auto_surge, bf_swap, bf_heal, P1_HP, A
 import { P2_HP, P2_REDS, P2_DEF, scythe_roll, blowpipe_chance, BP_DELAY, PURPLE_CD_ATTACKS, PURPLE_FIRST_HEAL, SHADOW_DELAY_NEAR, SHADOW_DELAY_DEEP } from './p2.js';
 import { CRAB_BASE_HP, CRAB_DEF_ROLL, CLAW, SHIELD, VERZ_ATTACKS, CRAB_HEAL_R, melee_max_acc, claw_spec } from './reds.js';
 import { crab_scythe_exp, verzik_scythe_exp, collisions_ahead, _exp_capped } from './duo_reds.js';
-import { ITEMS, totals, shadow_attack } from './gear.js';
+import { ITEMS, totals, shadow_attack, magicEff } from './gear.js';
 import * as p3 from './p3.js';
 import { floordiv, pymod, pyround, rjust, fx } from './util.js';
 
@@ -34,7 +34,7 @@ const roll = (rng, ch, m) => (rng.random() < ch ? Math.max(1, rng.randint(0, m))
 export function ayakMage(p, spec = false) {
   const ring = p.ring === 'Lightbearer' ? 'Lightbearer' : 'Ultor ring';
   const tt = totals([...p.mage_gear.filter((n) => ITEMS[n]), ring, 'Eye of ayak']);
-  const a = (Math.floor(p.mag * 1.25) + 9) * (tt.atk[3] + 64);
+  const a = magicEff(p.mag, 1.25, tt.mageVoid) * (tt.atk[3] + 64);
   const mx = floordiv((floordiv(p.mag, 3) - 6) * (100 + tt.mdmg + 4), 100);
   return spec ? [a * 2, Math.floor(mx * 1.3)] : [a, mx];
 }

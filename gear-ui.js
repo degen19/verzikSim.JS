@@ -60,6 +60,7 @@ export function createGear(root, { getTeam }) {
       if (set.ammo) notes.push(set.ammo);
       if (ITEMS[w] && ITEMS[w].spell === 'shadow') notes.push('shadow triples worn magic attack and damage (shown unmultiplied)');
       if (b.eliteVoid && style === 'range') notes.push('elite void: +10% accuracy, +12.5% damage');
+      if (b.mageVoid && style === 'mage') notes.push('elite void (mage helm): +45% magic accuracy, +5% magic damage (included)');
       rows.push(`<tr><td class="rl">${esc(w)}</td><td>${label}</td><td>${sign(acc)}</td><td>${dmg}</td><td>${sign(b.pray)}</td><td class="muted small" style="text-align:left">${esc(notes.join(' · '))}</td></tr>`);
     }
     return rows.join('');

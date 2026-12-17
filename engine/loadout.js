@@ -6,7 +6,7 @@
 //   - otherwise the melee item.
 // A two-handed weapon (Tumeken's shadow, Zorya's tome, Twisted bow, blowpipe) leaves the shield slot empty.
 // P1 tick fixes (blowpipe, Sang, Eye of ayak, 3-tick hits) are made in melee gear; only duo Dawn autos use the mage setup.
-import { ITEMS } from './gear.js';
+import { ITEMS, voidSet, ELITE_VOID_MAGE } from './gear.js';
 
 export const BOTH_AMULETS = 'Rancour + Blood fury';           // brings both: swaps to Blood fury below the room's Blood fury HP
 /** The registry item for a slot value (the two-amulet choice counts as Rancour for bonuses). */
@@ -30,8 +30,8 @@ export const CHOICES = {
     feet: ['Avernic treads (max)'], ring: ['Venator ring'], shield: [],
   },
   mage: {
-    head: ['Ancestral hat', 'Virtus mask'], cape: ['Imbued saradomin cape'], neck: ['Occult necklace'],
-    body: ['Ancestral robe top', 'Virtus robe top'], legs: ['Ancestral robe bottom', 'Virtus robe bottom'], hands: ['Confliction gauntlets'],
+    head: ['Ancestral hat', 'Virtus mask', 'Void mage helm'], cape: ['Imbued saradomin cape'], neck: ['Occult necklace'],
+    body: ['Ancestral robe top', 'Virtus robe top', 'Elite void top'], legs: ['Ancestral robe bottom', 'Virtus robe bottom', 'Elite void robe'], hands: ['Confliction gauntlets', 'Void knight gloves'],
     feet: ['Avernic treads (max)'], ring: ['Magus ring'], shield: ["Elidinis' ward (f)", 'Book of the dead'],
   },
 };
@@ -108,8 +108,10 @@ export function bonuses(set) {
   const quiver = names.map((n) => ITEMS[n]).find((it) => it && it.quiver);
   const ammo = set.ammo && ITEMS[set.ammo];
   if (quiver && ammo && (ammo.arrow || ammo.bolt)) { t.atk[4] += quiver.quiver.atk; t.rstr += quiver.quiver.rstr; }
-  t.eliteVoid = ['head', 'body', 'legs', 'hands'].every((s) => set[s] && ITEMS[set[s]] && ITEMS[set[s]].void)
-    && ['Elite void top', 'Elite void robe'].every((n) => names.includes(n));
+  const pieces = ['head', 'body', 'legs', 'hands'].map((s) => set[s]).filter(Boolean);
+  t.eliteVoid = voidSet(pieces, 'range');                // the ranger helm: ranged +10% / +12.5%
+  t.mageVoid = voidSet(pieces, 'mage');                  // the mage helm: magic +45% accuracy, +5% damage
+  if (t.mageVoid) t.mdmg += ELITE_VOID_MAGE.dmg;
   return t;
 }
 
@@ -216,9 +218,9 @@ export function mergeChartValues(pl, values, k) {
 export function setScore(set, style, weapon) {
   const b = bonuses(set);
   if (style === 'range') { const v = b.eliteVoid ? 1.10 * 1.125 : 1; return (b.atk[4] + 64) * (b.rstr + 64) * v; }
-  const shadow = ITEMS[weapon] && ITEMS[weapon].spell === 'shadow';
-  const a = shadow ? b.atk[3] * 3 : b.atk[3], d = shadow ? Math.min(100, b.mdmg * 3) : b.mdmg;
-  return (a + 64) * (100 + d);
+  const shadow = ITEMS[weapon] && ITEMS[weapon].spell === 'shadow', vd = b.mageVoid ? ELITE_VOID_MAGE.dmg : 0;
+  const a = shadow ? b.atk[3] * 3 : b.atk[3], d = shadow ? Math.min(100, (b.mdmg - vd) * 3) + vd : b.mdmg;
+  return (a + 64) * (100 + d) * (b.mageVoid ? ELITE_VOID_MAGE.acc : 1);
 }
 /** The best set a player can wear for a style with a weapon: each slot from their ranged item, magic item, melee item or
  *  nothing (slot by slot, a few passes, plus the full elite void set if they have it). Returns {set, score}. */
@@ -243,9 +245,9 @@ export function bestWorn(pl, style, weapon) {
     }
     if (!changed) break;
   }
-  if (style === 'range') {                                          // the full elite void set, if every piece is theirs
+  if (style === 'range' || style === 'mage') {                       // the full elite void set (ranger / mage helm), if every piece is theirs
     const vs = { ...set }; let ok = true;
-    for (const [s, n] of [['head', 'Void ranger helm'], ['body', 'Elite void top'], ['legs', 'Elite void robe'], ['hands', 'Void knight gloves']]) {
+    for (const [s, n] of [['head', style === 'range' ? 'Void ranger helm' : 'Void mage helm'], ['body', 'Elite void top'], ['legs', 'Elite void robe'], ['hands', 'Void knight gloves']]) {
       if (options(s).includes(n)) vs[s] = n; else ok = false;
     }
     if (ok && setScore(vs, style, weapon) > best) { Object.assign(set, vs); best = setScore(vs, style, weapon); }

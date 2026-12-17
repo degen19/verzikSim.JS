@@ -2,6 +2,17 @@
 
 Newest first. The same list appears under **What's new** on the page (`engine/version.js`).
 
+## v1.43.0 - 2026-12-17
+- Gear: Void mage helm (Magic head). With the elite void top, robe and void knight gloves it gives +45% magic accuracy and +5% magic damage - in every room's magic attacks (Maiden's barrages, Tumeken's shadow, Zorya's tome, Eye of ayak, the Sotetseg prefire). The Gear tab notes it on each magic weapon. Elite void's ranged bonus now needs the Void ranger helm.
+- Maiden: Shadow barrage - a prefire (tick 5, lands tick 9) and an attack on her or on a crab (3x3, as the freezes). Cast with the Shadow ancient sceptre it drains 15% of her Defence (once); cast with another weapon it doesn't.
+- Maiden: every spell line (Ice barrage / blitz / burst / rush, Shadow barrage) picks the weapon it's cast with from the player's magic weapons in the Gear tab - Kodai wand, Ice ancient sceptre (the longer freeze), Shadow ancient sceptre, Eye of ayak - with that weapon's numbers.
+- Maiden: the melee weapons' own attacks - Sulphur blades (two hits), Obligator (smash, 3 ticks), Swift blade, Crystal halberd, Dragon claws, Bandos godsword, Elder maul and Dinh's bulwark (pummel) - plus the BGS spec. Melee lines only list the weapons the player has.
+- Maiden: Zorya's tome - spec, buffed auto and standard auto. A spec that hits gives 3 buffed autos (2 ticks, +150% accuracy / +60% damage, for 50 ticks); a spec while buffed takes one and gives 3 more. A run won't start while a list has a buffed auto with none left to use (or as a list's last line) - it says which. A buffed auto after a spec that missed goes as a standard one.
+- Maiden: any plain attack (bows, blowpipe, Ascension, ZCB, Shadow barrage, the tome, the melee weapons) can target her or a crab - a wave's (70s N1, 50s N4a, 30s S4b) or this wave's. Once that crab is dead or has reached her, the line goes on her.
+- Maiden 3s / 4s: 'Run my lines as written (as in 5s)' (per set) - every line runs exactly as listed, with the 5s targets, waves and weapons; the crabs still spawn at random (a freeze on one that didn't spawn is skipped, no tick lost). Off: the team's procedure as before.
+- Maiden: chinchompa lines pick their fuse - Rapid (medium, 3 ticks), Accurate (short, +3 Ranged, 4 ticks), Longrange (long, 4 ticks) - and the distance thrown from (0-3 / 4-6 / 7+ tiles): accuracy by the fuse's table, land delay by the distance. Lines without a choice play as before.
+- Maiden 3s: chinchompa lines no longer stop a run.
+
 ## v1.42.1 - 2026-11-09
 - `engine/sim.js`: `H_Tome` (idx 3, +45 magic, base Magic/3 - 9, +15% magic damage - `roll_attack` adds a weapon's own `mdmg`; Confliction gauntlets; delay 3); `has3Tick` 'Tome'. `engine/loadout.js`: `THREE_TO` / `THREE_OF` with the tome. `engine/solver.js`: a tome H isn't melee. `engine/chartform.js`, `verzraid.js`: names.
 - `engine/nylosolve.js`: `planLabel`, `stopLines`; `rangedThresholds` rows name the weapon the sim uses (`fastWeaponOf`, new in `engine/nylo.js`). `nylo-ui.js`: `thrHtml` as lines (no table); procedure column 'Ranged tick fix' from `cfg.thr` (or the setup's `rangedStop`); `procHtml(c, names, gears)`; the full raid keeps `thr` on each setup; the solver drops thresholds that aren't faster together.

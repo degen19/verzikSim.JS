@@ -162,7 +162,7 @@ export const freezeSure = (baseMagic) => (baseMagic + 9) * 204;
 /** The first room tick each prefire can go off: running in, 2 tiles a tick, a prefire goes on the tick its drag puts
  *  them in range (9 tiles out on tick 5, 7 on tick 6) - Twisted bow (10) and long range Ralos (9) on 5; ZCB (8) and
  *  Rapid Ralos (7) on 6. Long range's attack takes a tick longer (7 ticks, not 6). */
-export const PREFIRE_TICK = { tbow: 5, zcb: 6, ralos: 6, ralosl: 5 };
+export const PREFIRE_TICK = { tbow: 5, zcb: 6, ralos: 6, ralosl: 5, sb: 5 };   // Shadow barrage: 10-tile range, as the tbow
 /** Her attacks: every ATTACK_EVERY ticks from FIRST_ATTACK. */
 export const FIRST_ATTACK = 9, ATTACK_EVERY = 10;
 export const isAttackTick = (t) => t >= FIRST_ATTACK && (t - FIRST_ATTACK) % ATTACK_EVERY === 0;
@@ -216,6 +216,7 @@ export const procsOn = (team, pct, before, after) => !belowProc(team, pct, befor
 //  proc) is the sim's own behaviour, not more settings.
 import { hit_chance } from './sim.js';
 import { worn, bonuses } from './loadout.js';
+import { magicEff, tome_attack } from './gear.js';
 import { tbowMult } from './sote.js';
 import { hitMV, scytheMV, constMV, sumMV, halbMV } from './expdmg.js';
 
@@ -275,12 +276,47 @@ export const ATTACKS = {
   finz: { label: 'Scythe, then the ZCB spec last', weapon: 'Scythe of vitur', style: 'melee', speed: 5, delay: 1, code: 'S' },   // trio: the ZCB spec on their last attack that lands before the next crab reaches her
   zcbf: { label: 'ZCB spec (forced)', weapon: 'Zaryte crossbow', style: 'range', speed: 5, delay: 3, code: 'ZCB' },   // (testing) whatever their spec energy
   zcbx: { label: 'ZCB spec (if not done)', weapon: 'Zaryte crossbow', style: 'range', speed: 5, delay: 3, spec: 75, code: 'ZCB' },   // skipped if their greedy ZCB went
+  // a spell cast with the weapon its line names ('sb!kodai'; default the Shadow ancient sceptre - which also drains her Defence 15%)
+  sb: { label: 'Shadow barrage', weapon: null, style: 'magic', speed: 5, delay: 4, code: 'SB', spell: 'shadow' },
+  // Zorya's tome: an auto (3 ticks); the spec (50%) - a hit gives Zorya's Flow: the next 3 tome attacks buffed (2 ticks,
+  // +150% accuracy / +60% damage), for 50 ticks; a spec while buffed (+300% / +120%) takes a buffed attack's place and
+  // adds 3 more on a hit. A buffed line with no Flow left goes as a standard auto (the pre-run check stops lists that can't have it)
+  tome: { label: 'Tome auto (standard)', weapon: "Zorya's tome", style: 'magic', speed: 3, delay: 2, code: 'Zt' },
+  tomeb: { label: 'Tome auto (buffed)', weapon: "Zorya's tome", style: 'magic', speed: 2, delay: 2, code: 'Zt' },
+  tomes: { label: 'Tome spec', weapon: "Zorya's tome", style: 'magic', speed: 3, delay: 2, spec: 50, code: 'Zt' },
+  // the other melee weapons' plain attacks (aggressive)
+  blades: { label: 'Sulphur blades', weapon: 'Sulphur blades', style: 'melee', speed: 4, delay: 1, code: 'SuB' },   // two hits, each its own roll, the max split
+  oblig: { label: 'Obligator (smash)', weapon: 'Obligator', style: 'melee', speed: 3, delay: 1, code: 'OB' },
+  swift: { label: 'Swift blade', weapon: 'Swift blade', style: 'melee', speed: 3, delay: 1, code: 'SW' },
+  hally: { label: 'Crystal halberd', weapon: 'Crystal halberd', style: 'melee', speed: 7, delay: 1, code: 'HA' },
+  clawa: { label: 'Dragon claws', weapon: 'Dragon claws', style: 'melee', speed: 4, delay: 1, code: 'CA' },
+  bgsa: { label: 'Bandos godsword', weapon: 'Bandos godsword', style: 'melee', speed: 6, delay: 1, code: 'BGA' },
+  maula: { label: 'Elder maul', weapon: 'Elder maul', style: 'melee', speed: 6, delay: 1, code: 'EMA' },
+  dina: { label: "Dinh's bulwark (pummel)", weapon: "Dinh's bulwark", style: 'melee', speed: 5, delay: 1, code: 'DA' },
 };
+/** Line options after '!' (any order, after the target): the weapon a spell is cast with, and a chinchompa's fuse and
+ *  distance. 'ib:S1!sas', 'chinp!acc!d0'. */
+export const MAGIC_W = { kodai: 'Kodai wand', ias: 'Ice ancient sceptre', sas: 'Shadow ancient sceptre', ayak: 'Eye of ayak' };
+export const W_CODE = Object.fromEntries(Object.entries(MAGIC_W).map(([k, v]) => [v, k]));
+const optsOf = (a) => [...String(a).matchAll(/!(\w+)/g)].map((m) => m[1]);
+/** The weapon a line names ('!sas'), or null. */
+export const wOf = (a) => { const o = optsOf(a).find((x) => MAGIC_W[x]); return o ? MAGIC_W[o] : null; };
+/** A line without its options. */
+export const noOpts = (a) => String(a).replace(/!\w+/g, '');
+/** Chinchompa fuse (rapid: medium, accurate: short, long: long) and distance band (0: 0-3 tiles, 1: 4-6, 2: 7+): attack
+ *  speed, +3 effective Ranged (accurate), accuracy by distance and land delay. No options: the old reading (the line's own). */
+export const CHIN_FUSE = { rap: { label: 'Rapid (medium fuse)', speed: 3, st: 0, acc: [0.75, 1, 0.75] }, acc: { label: 'Accurate (short fuse)', speed: 4, st: 3, acc: [1, 0.75, 0.5] }, lng: { label: 'Longrange (long fuse)', speed: 4, st: 0, acc: [0.5, 0.75, 1] } };
+export const CHIN_DIST = [['d0', '0-3 tiles', 2], ['d1', '4-6 tiles', 5], ['d2', '7+ tiles', 8]];
+export const chinOf = (a) => { const o = optsOf(a), f = o.find((x) => CHIN_FUSE[x]) || (String(a).startsWith('chinpa') ? 'acc' : 'rap'), d = CHIN_DIST.findIndex(([k]) => o.includes(k)), set = o.some((x) => CHIN_FUSE[x]) || d >= 0;
+  const band = d >= 0 ? d : f === 'acc' ? 0 : 1;                            // the old lines: rapid from 4-5 tiles, accurate up close
+  return { fuse: f, band, set, speed: CHIN_FUSE[f].speed, st: CHIN_FUSE[f].st, acc: set ? CHIN_FUSE[f].acc[band] : 1, delay: set ? 1 + Math.floor((3 + CHIN_DIST[band][2]) / 6) : 2 }; };
+/** Attacks a line can aim at a crab ('tbr:N1@70'), or her ('tbr:maiden' - the same as 'tbr'). */
+export const ANY_TARGET = new Set(['tbr', 'tba', 'bp', 'ax', 'zcb', 'sb', 'tome', 'tomeb', 'tomes', 'blades', 'oblig', 'swift', 'hally', 'clawa', 'bgsa', 'maula', 'dina']);
 /** A hit code's attack: 'ib:S2' -> the Ice barrage. */
-export const atkOf = (a) => ATTACKS[String(a).split(':')[0]];
-export const crabOf = (a) => (String(a).includes(':') ? String(a).split(':')[1].replace(/\+\d+$/, '') : null);   // 'ibs:4s+11': at the 4s, not before 11 ticks after the proc
+export const atkOf = (a) => ATTACKS[noOpts(a).split(':')[0]];
+export const crabOf = (a) => (String(a).includes(':') ? noOpts(String(a).split(':')[1]).replace(/\+\d+$/, '') : null);   // 'ibs:4s+11': at the 4s, not before 11 ticks after the proc
 /** A hit's label in lists: 'Ice barrage → S2'. */
-export const hitLabel = (a) => (crabOf(a) ? `${atkOf(a).label} → ${crabOf(a)}` : (atkOf(a) || {}).label || a);
+export const hitLabel = (a) => { const w = wOf(a), c = String(a).startsWith('chin') ? chinOf(a) : null, x = `${w ? ` (${w})` : ''}${c && c.set ? ` (${CHIN_FUSE[c.fuse].label}, ${CHIN_DIST[c.band][1]})` : ''}`; return (crabOf(a) && crabOf(a) !== 'maiden' ? `${atkOf(a).label}${x} → ${crabOf(a)}` : `${(atkOf(a) || {}).label || a}${x}`); };
 /** The 70s section's hits: everything but the prefires' extras, plus a barrage on each spawn. */
 export const S70_HITS = () => [...Object.keys(ATTACKS).filter((a) => a !== 'ib'), ...Object.keys(SPAWNS).map((k) => `ib:${k}`)];
 /** Ice Barrage (Kodai wand) in the caster's magic gear (Gear tab, Magic; empty slots fall back to their ranged gear), on
@@ -292,7 +328,7 @@ export const BARRAGE = { base: 30, magic: 112, augury: [1.25, 4], cap: 9 };
 export const RUSH_BASE = 18;   // Ice Rush: base max 18, the same magic damage bonuses
 export function barrageOf(gear, weapon = 'Kodai wand', base = BARRAGE.base) {
   const b = bonuses(worn(gear, 'mage', weapon));
-  return { max: Math.floor(base * (100 + b.mdmg + BARRAGE.augury[1]) / 100), roll: (Math.floor(BARRAGE.magic * BARRAGE.augury[0]) + 9) * (b.atk[3] + 64) };
+  return { max: Math.floor(base * (100 + b.mdmg + BARRAGE.augury[1]) / 100), roll: magicEff(BARRAGE.magic, BARRAGE.augury[0], b.mageVoid) * (b.atk[3] + 64) };
 }
 /** The freeze spells by list code: the spell (FREEZE's row), sceptre (its longer freeze), the weapon cast with, base max, 3x3 or not. */
 const SPELL_WEAPON = { IB: 'Kodai wand', IBS: 'Ice ancient sceptre', IBL: 'Eye of ayak', IBU: 'Eye of ayak', IR: 'Kodai wand', AY: 'Eye of ayak' };
@@ -328,14 +364,14 @@ export const CASTER_SPOTS = [[14, 10], [14, 13], [14, 7], [14, 16], [14, 4]];
  *  goes the moment it's cast (queued). */
 export const magicDelay = (d) => 1 + Math.floor((1 + d) / 3);
 /** What can be a prefire, and the first tick it can go. */
-export const PREFIRES = ['tbr', 'tba', 'zcb', 'zcbs', 'ralos', 'ralosl'];
+export const PREFIRES = ['tbr', 'tba', 'zcb', 'zcbs', 'ralos', 'ralosl', 'sb'];
 /** Where a player stands for their tbow shots after the prefire (prefires are always from max range): ticks to land. */
 export const TBOW_FROM = [[4, '9–10 tiles · lands in 4t'], [3, '3–8 tiles · lands in 3t'], [2, '1–2 tiles · lands in 2t']];
 export const tbowFromOf = (c) => (TBOW_FROM.some(([d]) => d === Number(c.tbowFrom)) ? Number(c.tbowFrom) : 4);
 const isTbow = (a) => a === 'tbr' || a === 'tba';
 /** A hit's land delay: a tbow / ZCB shot after the prefire lands by where they stand. */
-export const delayOf = (a, first, from = 4) => ((isTbow(a) || /^zcb/.test(a)) && !first ? from : ATTACKS[a].delay);   // tbows and ZCBs after the prefire land by where they stand (9-10 tiles 4, 3-8 3, 1-2 2)
-const prefireTick = (a) => (a === 'ralos' || a === 'ralosl' ? PREFIRE_TICK[a] : ATTACKS[a].weapon === 'Twisted bow' ? PREFIRE_TICK.tbow : PREFIRE_TICK.zcb);
+export const delayOf = (a, first, from = 4) => { const k = noOpts(a).split(':')[0]; return (isTbow(k) || /^zcb/.test(k)) && !first ? from : k === 'sb' && !first ? 3 : atkOf(a).delay; };   // tbows and ZCBs after the prefire land by where they stand (9-10 tiles 4, 3-8 3, 1-2 2)
+const prefireTick = (a0) => { const a = noOpts(a0).split(':')[0]; return a === 'ralos' || a === 'ralosl' || a === 'sb' ? PREFIRE_TICK[a] : ATTACKS[a].weapon === 'Twisted bow' ? PREFIRE_TICK.tbow : PREFIRE_TICK.zcb; };
 /** Prayer on her attacks: the player she attacks takes it off Protect from Magic with Vengeance up (so it hits harder -
  *  her max 36 with no crabs leaked, not 18), and prays correctly without it. */
 export const PRAYING = false;   // (kept: off prayer with Vengeance up)
@@ -377,6 +413,8 @@ export function procedureOf(team, role) {
 /** The smart lines offered in a 3s / 4s phase list (with the plain hits). */
 export const PROC_HITS = () => [...['S1', 'N1', 'S2', 'N2', '3s', '4s', 'pile'].flatMap((id) => [`ib:${id}`, `ibs:${id}`]), 'ir:S2', 'scythe', ...['S1', 'N1', 'S2', 'N2'].map((id) => `scyk:${id}`), 'dinhs', 'chinp', 'chinpa', 'zcbs', 'claws', 'chally', 'fin', 'finz', 'surge', 'tbr', 'tba', 'bp', 'ax', 'lose'];
 /** The engine options for a 3s / 4s procedure run (spawn-dependent picks; 6 / 8 crabs a proc; full room). */
+/** 3s / 4s lists as written (no procedure picks): every line as listed, as in 5s, with that scale's random spawns. */
+export const asWrittenOpts = (team) => ({ plain: true, spawnN: team === 3 ? 6 : 8, to: 0 });
 export const procedureOpts = (team) => (team === 3 ? { plain: true, trio: true, spawnN: 6, standPct: 1.5, to: 0 } : { plain: true, trio: true, quad: true, spawnN: 8, standPct: 1.5, to: 0 });
 /** 5s: the stacked procedure (tested Nov 18) - short 70s freezes so those crabs come out of immunity as the 50s sceptre
  *  barrages go out and get frozen again with the new wave. P1 / P2 freeze from the east, P3 freezes then melees north,
@@ -395,10 +433,10 @@ export function defaultMaidenPlan(team) {
 }
 /** A player's list from an older saved shape ({role, prefire}) or as saved: the first a prefire, every code known. */
 export function seqOf(p, k = 0, team = 4) {
-  let s = Array.isArray(p.seq) ? p.seq.filter((a) => ATTACKS[a]) : null;
+  let s = Array.isArray(p.seq) ? p.seq.filter((a) => atkOf(a)) : null;
   if (!s || !s.length) s = (p.role === 'melee' || (p.role == null && k >= Math.floor(team / 2)) ? MELEE_SEQ : RANGE_SEQ).slice();
   if (!Array.isArray(p.seq) && p.prefire === 'accurate') s[0] = 'tba';
-  if (!PREFIRES.includes(s[0])) s.unshift('tbr');
+  if (!PREFIRES.includes(noOpts(s[0]))) s.unshift('tbr');
   return s;
 }
 /** When each hit in a player's list goes (the engine's own order: the last repeats, a hit they can't do is skipped):
@@ -407,12 +445,12 @@ export function scheduleOf(c, k = 0, team = 4) {
   const seq = seqOf(c, k, team), from = tbowFromOf(c), out = [];
   let t = prefireTick(seq[0]), spec = Number(c.startSpec ?? 100);
   seq.forEach((a, j) => {
-    const A = ATTACKS[a];
+    const A = atkOf(a);
     if (a === 'lose') { out.push({ wait: t }); t += 1; return; }
     if (!canDo(c.gear || {}, a) || (A.spec && spec < A.spec)) { out.push({ skip: !canDo(c.gear || {}, a) ? 'not in Gear' : 'not enough spec' }); return; }
     if (A.spec) spec -= A.spec;
     out.push({ fire: t, land: t + delayOf(a, j === 0, from), melee: A.style === 'melee', tbow: isTbow(a) && j > 0 });
-    t += A.speed;
+    t += String(a).startsWith('chin') ? chinOf(a).speed : A.speed;
   });
   return out;
 }
@@ -422,7 +460,7 @@ export const SPELLS = [['ancients', 'Ancients'], ['thralls', 'Thralls'], ['dc', 
 export const spellsOf = (c) => Object.fromEntries(SPELLS.map(([k]) => [k, !(c.spells && c.spells[k] === false)]));
 const own = (p, w) => (p.gear.weapons || []).includes(w);
 /** Can the player do this attack at all (the weapon's in their Gear)? */
-export const canDo = (gear, a) => !atkOf(a).weapon || (gear.weapons || []).includes(atkOf(a).weapon);
+export const canDo = (gear, a) => { const w = wOf(a) || (noOpts(a).split(':')[0] === 'sb' ? 'Shadow ancient sceptre' : atkOf(a).weapon); return !w || (gear.weapons || []).includes(w); };
 const dRoll = (d) => (d + 9) * (0 + 64);                      // every defence bonus 0
 /** Ranged on Rigour in their ranged gear: [chance, max]. accurate: +3 to both effective levels. */
 function ranged(p, weapon, d, { accMult = 1, accurate = false } = {}) {
@@ -457,6 +495,20 @@ function clawRolls(ch, mx, rng) {
   }
   return rng.random() < 2 / 3 ? [1, 1, 0, 0] : [0, 0, 0, 0];
 }
+
+/** Dinh's bulwark's own attack (Pummel: crush, accurate +3; the strength passive): [chance, max]. */
+function pummel(p, d) {
+  const b = bonuses(worn(p.gear, 'melee', "Dinh's bulwark")), [pa, pst] = PRAY[p.gear.prayer || 'Zeal'] || PRAY.Zeal;
+  const roll0 = (Math.floor(MELEE * pa) + 8 + 3) * (b.atk[2] + 64);
+  return [hit_chance(roll0, dRoll(d)), Math.floor(((Math.floor(MELEE * pst) + 8) * (b.str + dinhsStr(b.dfn[0], b.dfn[1], b.dfn[2], b.dfn[4]) + 64) + 320) / 640)];
+}
+/** Zorya's tome at 112 Magic in their magic gear (Augury) against a Magic level: [chance, max] for k Flow boosts. */
+function tomeVs(p, magicLvl, k) {
+  const set = worn(p.gear, 'mage', "Zorya's tome"), gear = Object.entries(set).filter(([s2, v]) => s2 !== 'weapon' && v).map(([, v]) => v);
+  const [, mx, ch] = tome_attack(gear, BARRAGE.magic, { def_roll: (magicLvl + 9) * 64, k });
+  return [ch, mx];
+}
+const MELEE_IDX = { blades: 1, oblig: 2, swift: 1, hally: 1, clawa: 1, bgsa: 1, maula: 2 };
 
 /**
  * One raid's opening, to the 70s proc. players: [{name, gear, seq, startSpec}]; opts: {target (player index), trace ([] to
@@ -494,7 +546,7 @@ export function runMaiden(players, team, rng, log = null, { target = team - 1, t
       if (a === 'dinhs') return [din++ ? 'tdin2' : 'tdin'];
       if (a === 'fin') return ['qfin'];
       if (a === 'finz') return ['finz:5'];
-      if (a === 'chinp' || a === 'chinpa') return quad && !['chinp', 'chinpa'].includes(L[k - 1]) ? ['qchin'] : quad ? [] : [a];
+      if (/^chinpa?$/.test(noOpts(a))) return quad && !/^chinpa?$/.test(noOpts(L[k - 1] || '')) ? ['qchin'] : quad ? [] : [a];   // (4s: the procedure's 3 or 5 - its own fuses)
       if (quad && dps && a === 'scyk:S1') return ['qs1'];
       if (quad && dps && w === 30 && a === 'zcbs') return ['qspec'];
       return [a];
@@ -778,7 +830,7 @@ export function runMaiden(players, team, rng, log = null, { target = team - 1, t
     if (a === 'dinhs') return p.dinDone ? 'tdin2' : 'tdin';
     if (a === 'fin') return 'qfin';
     if (a === 'finz') return 'finz:5';
-    if (a === 'chinp' || a === 'chinpa') return 'qchin';
+    if (/^chinpa?$/.test(noOpts(a))) return quad ? 'qchin' : a;   // (3s: chins on the pile as written)
     if (/^scyk:[NS][12]$/.test(String(a))) { const c = [70, 50].map((w) => crabs.find((q) => q.id === id && q.wave === w && q.alive && q.leaked == null)).find(Boolean); return c ? `scyk:${c.key}` : 'scythe'; }
     return a;
   };   // where the sim went off their list (the report counts these)
@@ -1040,7 +1092,8 @@ export function runMaiden(players, team, rng, log = null, { target = team - 1, t
       if (String(a).includes('|')) { const [m, alt] = String(a).split('|'); a = invalid(p, m) ? alt : m; if (a === alt) L.on && L(`t${t} ${p.name}: ${hitLabel(m)} not needed - ${hitLabel(alt)} instead`); }   // 'x|y': y when x can't go
       if (a === 'lose' && last) { if (p.lostLast) a = p.seq.slice(0, -1).filter((x) => x !== 'lose').pop() || 'tbr'; else p.lostLast = true; }   // a last "Lose 1 tick" doesn't repeat
       const A = atkOf(a), why = invalid(p, a, t);
-      const has = isFreeze(a) ? p.spells.ancients : !A.weapon || own(p, A.weapon), energy = !A.spec || p.spec >= A.spec || (AUTOSURGE && !p.surged && p.spec + SURGE >= A.spec);
+      const sw = wOf(a) || (noOpts(a).split(':')[0] === 'sb' ? 'Shadow ancient sceptre' : null);   // a spell's weapon (the line's, or the Shadow barrage's sceptre)
+      const has = isFreeze(a) || noOpts(a).split(':')[0] === 'sb' ? p.spells.ancients && (!sw || own(p, sw)) : !A.weapon || own(p, A.weapon), energy = !A.spec || p.spec >= A.spec || (AUTOSURGE && !p.surged && p.spec + SURGE >= A.spec);
       if (has && energy && !why) {
         if (A.spec && p.spec < A.spec) { p.spec = Math.min(100, p.spec + SURGE); p.surged = true; L.on && L(`t${t} ${p.name} drinks a surge potion (${p.spec}%)`); }
         if (!last) p.step++;
@@ -1127,8 +1180,8 @@ export function runMaiden(players, team, rng, log = null, { target = team - 1, t
   };
   /** Why a list hit can't go now (skipped, no tick lost), or null. */
   const invalid = (p, a, t = 0) => {
-    const k = String(a).split(':')[0], ref = crabOf(a);
-    if (trio && isFreeze(a)) {                         // trio: a freeze with nothing to freeze is skipped (no tick lost)
+    const k = noOpts(a).split(':')[0], ref = crabOf(a);
+    if ((trio || spawnN) && isFreeze(a)) {             // trio / random spawns (lists as written under 5s): a freeze with nothing to freeze is skipped (no tick lost)
       const grp = ref === '3s' || ref === '4s' || ref === 'cl' || ref === 'old' || ref === 'pile', c = grp ? barragePrim(ref, t) : crabRef(id4(ref));
       if (!c || !c.alive) return `${ref} gone`;
       if (grp && ref !== 'old' && ref !== 'pile' && !aoe3(c, BARRAGE.cap).some((q) => t > q.immuneTo && t > q.frozenTo)) return 'nothing to freeze';
@@ -1136,6 +1189,7 @@ export function runMaiden(players, team, rng, log = null, { target = team - 1, t
     if (k === 'dinhs' && ref === 'maiden') return null;
     if (k === 'dinhs' || k === 'scyc' || k === 'scyk' || k === 'scys' || k === 'clawc' || (k === 'chally' && ref)) { const c = crabRef(ref); if (!c || (!c.alive && !boom(c, t))) return `${ref} gone`; const t3 = String(a).split(':')[2], thr = t3 == null || t3 === '' ? 20 : Number(t3); if (k === 'scyc' && c.hp <= thr - (thr === 20 ? 1 : 0)) return `${ref} ${thr === 20 ? 'under 20' : `${thr} or under`} HP`; }   // 'scyc:S1@70' - while it's on 20+; 'scyc:S1@70:25' - only while over 25
     if (k === 'chin' && !clumpPrim(CLUMP, false)) return 'no clump';
+    if ((k === 'chinp' || k === 'chinpa') && !barragePrim('pile', t)) return 'no crabs';
     if (k === 'chin4' && !clumpPrim(FOURS, false)) return 'no 4s';
     if (k === 'zcbx' && p.greedyDone) return 'greedy ZCB already went';
     if (k === 'scyf') { const pr = [proc, st.proc50, st.proc30].filter((x) => x != null); if (pr.length >= 2 && pr[pr.length - 1] - pr[pr.length - 2] > 20) return 'slow proc'; }
@@ -1146,14 +1200,15 @@ export function runMaiden(players, team, rng, log = null, { target = team - 1, t
   const distTo = (p, c) => { const [px, py] = spotOf(p); return Math.max(Math.max(c.x - px, px - (c.x + 1), 0), Math.max(c.y - py, py - (c.y + 1), 0)); };
   /** An Ice barrage cast: the targets (every crab whose SW tile is in the 3x3 around the target's SW tile, up to the cap)
    *  and the freeze go the moment it's cast (queued); the damage waits for it to land. -> the targets, or null (gone). */
-  const fzOf = (p, k) => { const F = FSPELL[k]; return ((p.fz ||= {})[k] ||= barrageOf(p.gear, F.w, F.base)); };
-  const barrageCast = (t, p, id, k = 'ib') => {
+  const fzOf = (p, k, W = null) => { const F = FSPELL[k], w = W || F.w; return ((p.fz ||= {})[`${k}|${w}`] ||= barrageOf(p.gear, w, F.base)); };
+  const scOf = (k, W) => ((W || FSPELL[k].w) === 'Ice ancient sceptre' ? 1 : 0);   // the ice ancient sceptre's longer freeze
+  const barrageCast = (t, p, id, k = 'ib', W = null) => {
     const prim = barragePrim(id, t), F = FSPELL[k];
     if (!prim || !prim.alive) return null;
     const list = F.aoe ? aoe3(prim, BARRAGE.cap) : [prim];
     const froze = [];
-    const B = fzOf(p, k), sureF = sure || B.roll >= freezeSure(99);
-    for (const c of list) if (t > c.immuneTo && t > c.frozenTo && (sureF || rng.random() < hit_chance(B.roll, (CRAB.magic + 9) * 64))) { c.frozenTo = t + FREEZE[F.spell][F.sc]; c.immuneTo = c.frozenTo + FREEZE_IMMUNE; st.frozen[c.key] = (st.frozen[c.key] || 0) + 1; froze.push(c.wave === 70 || !crabs.some((q) => q.wave === 50) ? c.id : c.key); }
+    const B = fzOf(p, k, W), sureF = sure || B.roll >= freezeSure(99);
+    for (const c of list) if (t > c.immuneTo && t > c.frozenTo && (sureF || rng.random() < hit_chance(B.roll, (CRAB.magic + 9) * 64))) { c.frozenTo = t + FREEZE[F.spell][scOf(k, W)]; c.immuneTo = c.frozenTo + FREEZE_IMMUNE; st.frozen[c.key] = (st.frozen[c.key] || 0) + 1; froze.push(c.wave === 70 || !crabs.some((q) => q.wave === 50) ? c.id : c.key); }
     L.on && L(`t${t} ${p.name} ${F.name} on ${id}${prim.id !== id ? ` (through ${prim.id})` : ''}: freezes ${froze.length ? froze.join(', ') : 'none (frozen / immune)'}${list.length > froze.length ? ` · also hits ${list.filter((c) => !froze.includes(c.id)).map((c) => c.id).join(', ')}` : ''}`);
     return list;
   };
@@ -1161,7 +1216,7 @@ export function runMaiden(players, team, rng, log = null, { target = team - 1, t
     const parts = [];
     for (const c of h.targets) {
       if (!c.alive) { parts.push(`${c.id} gone`); continue; }
-      const B = fzOf(h.p, h.k || 'ib'), ok = sure || rng.random() < hit_chance(B.roll, (CRAB.magic + 9) * 64), d = ok ? rng.randint(0, B.max) : 0;
+      const B = fzOf(h.p, h.k || 'ib', h.W), ok = sure || rng.random() < hit_chance(B.roll, (CRAB.magic + 9) * 64), d = ok ? rng.randint(0, B.max) : 0;
       c.hp -= d; if (c.hp <= 0) { c.alive = false; c.died = t; }
       parts.push(`${c.id} ${d}${c.alive ? '' : ' (dies)'}`);
     }
@@ -1193,6 +1248,7 @@ export function runMaiden(players, team, rng, log = null, { target = team - 1, t
   const offCrabs = (p, a) => {
     const k = String(a).split(':')[0], c = crabOf(a);
     if (!(ignore30 && st.proc30 != null)) { const q = c && !/^(pile|old|maiden|3s|4s)$/.test(c) ? crabRef(String(c).split(':')[0]) : null; if (!ignored(q)) return a; }
+    if (ANY_TARGET.has(noOpts(k)) && c) return String(a).replace(/:[^!]*/, '');   // a plain attack: on her instead
     if (['scyc', 'scyk', 'scys', 'tclean', 'tdps', 'qscy', 'qs1'].includes(k) && (c || k !== 'scys')) return 'scythe';
     if (k === 'clawc') return 'claws';
     if (k === 'chally' && c) return 'chally';
@@ -1219,13 +1275,13 @@ export function runMaiden(players, team, rng, log = null, { target = team - 1, t
       }
       label = `Dinh's spec on ${onHer ? 'Maiden' : prim.key}`;
     } else if (k === 'chinp' || k === 'chinpa') {      // 4s range: chins at the pile (the best 3x3 by HP), one roll for all
-      const prim = barragePrim('pile', t); pos = [prim.x + 5, prim.y + 1]; aim = prim.key;
-      const [ch, mx] = ranged(p, 'Black chinchompa', CRAB.def), ok = rng.random() < ch;
+      const prim = barragePrim('pile', t), co = p.chinO || chinOf(a); pos = [prim.x + (co.set ? CHIN_DIST[co.band][2] : 5), prim.y + 1]; aim = prim.key;
+      const [ch, mx] = ranged(p, 'Black chinchompa', CRAB.def, { accurate: co.set && co.st > 0, accMult: co.acc }), ok = rng.random() < ch;
       for (const c of aoe3(prim, CHIN.maxTargets)) parts.push({ c, d: ok ? Math.max(1, rng.randint(0, mx)) : 0 });
       label = `Chinchompa on the pile (${prim.key})${ok ? '' : ' (misses)'}`;
     } else if (k === 'chin' || k === 'chin4') {        // the clump (or the newest 4s): one roll for all; each target its own damage
-      const prim = k === 'chin4' ? clumpPrim(FOURS, false) : clumpPrim(CLUMP, true) || clumpPrim(CLUMP, false); pos = [prim.x + 5, prim.y + 1]; aim = prim.key;
-      const [ch, mx] = ranged(p, 'Black chinchompa', CRAB.def), ok = rng.random() < ch;
+      const prim = k === 'chin4' ? clumpPrim(FOURS, false) : clumpPrim(CLUMP, true) || clumpPrim(CLUMP, false), co = p.chinO || chinOf(a); pos = [prim.x + (co.set ? CHIN_DIST[co.band][2] : 5), prim.y + 1]; aim = prim.key;
+      const [ch, mx] = ranged(p, 'Black chinchompa', CRAB.def, { accurate: co.set && co.st > 0, accMult: co.acc }), ok = rng.random() < ch;
       for (const c of aoe3(prim, CHIN.maxTargets)) parts.push({ c, d: ok ? Math.max(1, rng.randint(0, mx)) : 0 });
       label = `Chinchompa on ${prim.key}${ok ? '' : ' (misses)'}`;
     } else if (k === 'scys' || k === 'scyc' || k === 'scyk') {   // a scythe on a crab: the arc (the community's theory, see the to-do)
@@ -1244,9 +1300,50 @@ export function runMaiden(players, team, rng, log = null, { target = team - 1, t
       parts = r.map((d) => ({ c: prim, d })); label = `Halberd spec on ${prim.key} ${r.join('/')}`;
     }
     p.lastTgt = crabRef(aim) || p.lastTgt; p.pos = pos;
-    hits.push({ t: t + A.delay, p, a: 'aoe', parts, label, kind, tr });
+    const co = /^chin/.test(k) && p.chinO && p.chinO.set ? p.chinO : null;   // a chinchompa line's fuse / distance: its speed and land delay
+    hits.push({ t: t + (co ? co.delay : A.delay), p, a: 'aoe', parts, label, kind, tr });
     if (tr) { Object.assign(tr, { what: label, pos, tgt: aim }); trace.push(tr); }
-    p.style = A.style; p.next = t + A.speed;
+    p.style = A.style; p.next = t + (co ? co.speed : A.speed);
+  };
+  /** One of the plain attacks (ANY_TARGET) rolled against her ({def, magic}) or a crab: {d, parts (each hit), ch, mx, exp,
+   *  speed, what, ruby (a ZCB's ruby bolt), drain (a Shadow barrage from the Shadow ancient sceptre that hit)}. */
+  const rollOn = (p, k, vs, W, t) => {
+    const A = ATTACKS[k], one = (ch, mx) => { const d = roll(rng, sure ? 1 : ch, mx); return { d, parts: [d], ch, mx, exp: hitMV(ch, mx) }; };
+    if (k === 'tbr' || k === 'tba' || k === 'bp') return { ...one(...ranged(p, A.weapon, vs.def, { accurate: k === 'tba' })), what: A.label };
+    if (k === 'ax') { const [ch, mx] = ranged(p, A.weapon, vs.def), ap = rng.random() < 0.055, d = ap ? Math.max(1, rng.randint(0, Math.floor(mx * 1.15))) : roll(rng, ch, mx); return { d, parts: [d], ch, mx, exp: hitMV(ch, mx), what: `Ascension crossbows${ap ? ' (Armour Piercing)' : ''}` }; }
+    if (k === 'zcb') { const [ch, mx] = ranged(p, A.weapon, vs.def); if (rng.random() < RUBY) return { d: 0, parts: [], ch: 1, mx, exp: hitMV(ch, mx), ruby: true, what: 'ZCB (ruby)' }; return { ...one(ch, mx), what: 'ZCB' }; }
+    if (k === 'sb') {
+      const w = W || 'Shadow ancient sceptre', B = ((p.fz ||= {})[`sb|${w}`] ||= barrageOf(p.gear, w, 28)), ch = hit_chance(B.roll, (vs.magic + 9) * 64), ok = sure || rng.random() < ch, d = ok ? rng.randint(0, B.max) : 0;
+      return { d, parts: [d], ch, mx: B.max, exp: [ch * B.max / 2, 0], what: `Shadow barrage (${w})${ok ? '' : ' splashes'}`, drain: ok && w === 'Shadow ancient sceptre' };
+    }
+    if (k === 'tome' || k === 'tomeb' || k === 'tomes') {
+      if (p.buff > 0 && t > p.buffUntil) p.buff = 0;               // the Flow lasts 50 ticks from their last tome spec
+      let kk = k === 'tome' ? 0 : k === 'tomeb' ? 1 : p.buff > 0 ? 2 : 1, speed = A.speed, note = '';
+      if (k === 'tomeb') { if (p.buff > 0) { p.buff--; note = ` (${p.buff} buffed left)`; } else { kk = 0; speed = ATTACKS.tome.speed; note = ' - no Flow left: a standard auto'; ovr(`${p.name}: a buffed tome auto with no Flow (went standard)`); } }
+      if (k === 'tomes' && p.buff > 0) p.buff--;                   // a spec while buffed takes a buffed attack's place
+      const [ch, mx] = tomeVs(p, vs.magic, kk), r = one(ch, mx);
+      if (k === 'tomes') { if (r.d > 0) { p.buff = (p.buff || 0) + 3; p.buffUntil = t + 50; note = ` - hit: ${p.buff} buffed`; } else note = ' - missed (no Flow)'; }
+      return { ...r, speed, what: `${kk === 2 ? 'Tome spec (buffed)' : k === 'tomes' ? 'Tome spec' : kk === 1 ? 'Tome auto (buffed)' : 'Tome auto'}${note}` };
+    }
+    if (k === 'dina') return { ...one(...pummel(p, vs.def)), what: A.label };
+    const [ch, mx] = melee(p, A.weapon, MELEE_IDX[k], vs.def);
+    if (k === 'blades') { const ms = [mx - Math.floor(mx / 2), Math.floor(mx / 2)], parts = ms.map((m) => roll(rng, sure ? 1 : ch, m)); return { d: parts[0] + parts[1], parts, ch, mx, exp: sumMV(hitMV(ch, ms[0]), hitMV(ch, ms[1])), what: `Sulphur blades (${parts.join('/')})` }; }
+    return { ...one(ch, mx), what: A.label };
+  };
+  /** A plain attack aimed at a crab (or her, from it - 'maiden'): rolled now against the crab, landing by its own delay. */
+  const anyCrab = (t, p, a, k, c, W) => {
+    const A = ATTACKS[k], tr = trace ? { t, i: p.i, code: A.code, w: k === 'sb' ? W || 'Shadow ancient sceptre' : null } : null;
+    if (A.spec) { p.spec -= A.spec; L.on && L(`t${t} ${p.name} ${A.label} (${p.spec}% left)`); }
+    const r = rollOn(p, k, { def: CRAB.def, magic: CRAB.magic }, W, t);
+    let parts = r.parts.map((d) => ({ c, d }));
+    if (r.ruby) parts = [{ c, d: Math.min(110, Math.floor(Math.max(0, c.hp) * 22 / 100)) }];
+    if (k === 'sb') parts = aoe3(c, BARRAGE.cap).map((q) => { if (q === c) return { c, d: r.d }; const ok = sure || rng.random() < r.ch; return { c: q, d: ok ? rng.randint(0, r.mx) : 0 }; });   // 3x3: each its own roll
+    const pos = A.style === 'melee' ? [c.x + 2, c.y + 1] : p.pos, del = A.style === 'magic' ? magicDelay(distTo(p, c)) : A.style === 'melee' ? 1 : delayOf(k, false, p.tbowFrom);
+    if (A.style === 'melee') p.pos = pos;
+    const label = `${r.what} on ${c.key}`;
+    hits.push({ t: t + del, p, a: 'aoe', parts, label, kind: k, tr });
+    if (tr) { Object.assign(tr, { what: label, pos, tgt: c.key, acc: r.ch }); trace.push(tr); }
+    p.lastTgt = c; p.style = A.style; p.next = t + (r.speed ?? A.speed);
   };
   /** Could the next proc (pct) come by tick `by`? Hits in flight landing by then plus the scythes due (each melee player's
    *  next swings), at a 1 in 4 chance or more. */
@@ -1399,7 +1496,7 @@ export function runMaiden(players, team, rng, log = null, { target = team - 1, t
         const lastProc = st.proc30 ?? st.proc50 ?? proc;
         if (nx === 'zcbg' && !(st.scyAt === t && phase === 30)) continue;   // greedy ZCB: only once a scythe round has landed without the 30s
         if (lastProc === t && atkOf(nx).crab) continue;
-        if (lastProc != null && hold[String(nx).split('@')[0]] != null && t < lastProc + hold[String(nx).split('@')[0]]) continue;
+        if (lastProc != null && hold[noOpts(nx).split('@')[0]] != null && t < lastProc + hold[noOpts(nx).split('@')[0]]) continue;
         { const m = /\+(\d+)$/.exec(String(nx)); if (m && lastProc != null && t < lastProc + Number(m[1])) continue; }   // holds the S2 barrage for the clump
       }   // the crabs: from the tick after the proc ("first tick" - queued on the proc tick, it goes through the next)
       const first = p.step === 0 && !p.started; p.started = true;
@@ -1407,6 +1504,14 @@ export function runMaiden(players, team, rng, log = null, { target = team - 1, t
       curT = t;
       let a = nextAct(p, t);
       if ((ignore30 && st.proc30 != null) || IGN.size) a = offCrabs(p, a);   // (option) after the 30s proc nobody goes after a crab walking in - freezes still go
+      const castW = wOf(a); p.chinO = String(a).startsWith('chin') ? chinOf(a) : null; a = noOpts(a);   // the line's options: a spell's weapon, a chinchompa's fuse / distance
+      { const k0 = a.split(':')[0], tg = crabOf(a);   // a plain attack aimed at a crab: on it while it's there, else on her
+        if (ANY_TARGET.has(k0) && tg) {
+          const c = tg === 'maiden' ? null : crabRef(id4(tg));
+          if (c && ((c.alive && c.leaked == null) || boom(c, t))) { anyCrab(t, p, a, k0, c, castW); continue; }
+          if (tg !== 'maiden') L.on && L(`t${t} ${p.name}: ${tg} gone - ${ATTACKS[k0].label} on her`);
+          a = k0;
+        } }
       const A = atkOf(a), k = a.split(':')[0];
       if (a === 'lose') { L.on && L(`t${t} ${p.name} loses a tick`); p.next = t + 1; continue; }
       if (a === 'wait') { p.next = t + 1; continue; }
@@ -1414,8 +1519,9 @@ export function runMaiden(players, team, rng, log = null, { target = team - 1, t
       if (k === 'ir') {                                // Ice rush: one crab - frozen 8 ticks on the cast (if it can be), the damage when it lands
         const c = crabRef(id4(crabOf(a))), tr = trace ? { t, i: p.i, code: 'IR', what: `Ice rush → ${crabOf(a)}` } : null;
         if (c && c.alive) {
-          const B = p.barrage ||= barrageOf(p.gear), fr = t > c.immuneTo && t > c.frozenTo;
-          if (fr) { c.frozenTo = t + FREEZE.rush[0]; c.immuneTo = c.frozenTo + FREEZE_IMMUNE; c.rushed = true; st.frozen[c.key] = (st.frozen[c.key] || 0) + 1; }
+          const B = ((p.fz ||= {})[`ir|${castW || 'Kodai wand'}`] ||= barrageOf(p.gear, castW || 'Kodai wand')), fr = t > c.immuneTo && t > c.frozenTo;
+          if (tr && castW) tr.w = castW;
+          if (fr) { c.frozenTo = t + FREEZE.rush[castW === 'Ice ancient sceptre' ? 1 : 0]; c.immuneTo = c.frozenTo + FREEZE_IMMUNE; c.rushed = true; st.frozen[c.key] = (st.frozen[c.key] || 0) + 1; }
           L.on && L(`t${t} ${p.name} Ice rush on ${c.id}: ${fr ? `freezes ${c.key}` : 'frozen / immune'}`);
           const mx = Math.floor(RUSH_BASE * B.max / BARRAGE.base), ok = rng.random() < hit_chance(B.roll, (CRAB.magic + 9) * 64), d = ok ? rng.randint(0, mx) : 0;
           hits.push({ t: t + magicDelay(distTo(p, c)), p, a: 'aoe', parts: [{ c, d }], label: `Ice rush on ${c.key}`, kind: 'rush', tr });
@@ -1433,8 +1539,9 @@ export function runMaiden(players, team, rng, log = null, { target = team - 1, t
       }
       if (A.crab) {                                   // Ice barrage on a crab: lands by distance (30s: S2 / the 3s from right by the clump)
         const c = barragePrim(crabOf(a), t), d = !c ? 7 : (phase === 0 && !plain && ['S2', 'S3', 'N3'].includes(crabOf(a))) || (trio && proc != null && st.proc50 != null && ['S2', '3s', '4s', 'cl', 'old', 'pile'].includes(String(crabOf(a)).split('@')[0])) ? 1 : distTo(p, c), nm = FSPELL[k].name, tr = trace ? { t, i: p.i, code: A.code, what: `${nm} → ${crabOf(a)}` } : null;
-        const before = new Map(crabs.map((x) => [x.key, x.frozenTo])), targets = barrageCast(t, p, crabOf(a), k);
-        if (targets) { p.lastTgt = targets[0]; if (tr) tr.tgt = targets[0].key; if (d === 1) { p.pos = [targets[0].x + 2, targets[0].y + 1]; if (tr) tr.pos = p.pos; } hits.push({ t: t + magicDelay(d), p, a: 'barrage', k, crab: crabOf(a), targets, froze: targets.filter((x) => x.frozenTo !== before.get(x.key)).map((x) => x.key).join(', '), tr }); if (tr) trace.push(tr); }
+        if (tr && castW) tr.w = castW;
+        const before = new Map(crabs.map((x) => [x.key, x.frozenTo])), targets = barrageCast(t, p, crabOf(a), k, castW);
+        if (targets) { p.lastTgt = targets[0]; if (tr) tr.tgt = targets[0].key; if (d === 1) { p.pos = [targets[0].x + 2, targets[0].y + 1]; if (tr) tr.pos = p.pos; } hits.push({ t: t + magicDelay(d), p, a: 'barrage', k, W: castW, crab: crabOf(a), targets, froze: targets.filter((x) => x.frozenTo !== before.get(x.key)).map((x) => x.key).join(', '), tr }); if (tr) trace.push(tr); }
         else { L.on && L(`t${t} ${p.name} ${nm} on ${crabOf(a)}: gone`); if (tr) { tr.what = `${nm} → ${crabOf(a)}: gone`; trace.push(tr); } }
         p.style = 'magic'; p.next = t + A.speed; continue;
       }
@@ -1475,6 +1582,13 @@ export function runMaiden(players, team, rng, log = null, { target = team - 1, t
         const parts = ch.map((c) => (rng.random() < c ? Math.max(1, rng.randint(0, mx)) + Math.floor(mx / 10) : 0)), d = parts[0] + parts[1]; used(a, d > 0);
         if (tr) Object.assign(tr, { dmg: d, acc: ch[0], what: `Halberd spec ${parts.join('/')}` });
         go({ amt: d, label: `Halberd spec ${parts.join('/')}` });
+      } else if (ANY_TARGET.has(a)) {                    // the other plain attacks on her (Shadow barrage, Zorya's tome, the melee autos)
+        const r = rollOn(p, a, { def, magic: MAIDEN.magic }, castW, t);
+        if (a === 'sb' && tr) tr.w = castW || 'Shadow ancient sceptre';
+        if (r.drain && def >= MAIDEN.def) { const d0 = def; lowerDef(t, `${p.name} Shadow barrage`, Math.floor(def * 0.15)); r.what += ` - her Defence ${d0} -> ${def}`; }   // once (not if already drained)
+        if (r.speed != null) p.nextSpd = r.speed;
+        if (tr) Object.assign(tr, { dmg: r.d, acc: r.ch, exp: r.exp, what: `${r.what}${tag} ${r.ruby ? '' : r.d}` });
+        if (r.ruby) go({ ruby: true, acc: 1, label: `ZCB${tag}` }); else go({ amt: r.d, exp: r.exp[0], v: r.exp[1], label: `${r.what}${tag}` });
       } else if (a === 'claws') {
         const [ch, mx] = melee(p, A.weapon, 1, def), parts = clawRolls(ch, mx, rng), d = parts.reduce((x, y) => x + y, 0); used(a, d > 0);
         if (tr) Object.assign(tr, { dmg: d, acc: ch, what: `Claw spec ${parts.join('/')}` });
@@ -1484,13 +1598,13 @@ export function runMaiden(players, team, rng, log = null, { target = team - 1, t
         if (tr) Object.assign(tr, { dmg: d, acc: ch, exp: scytheMV(ch, mx), what: `scythe ${parts.join('/')}` });
         go({ amt: d, exp: scytheMV(ch, mx)[0], v: scytheMV(ch, mx)[1], label: `scythe ${parts.join('/')}` });
       }
-      p.style = A.style; p.next = t + A.speed;
+      p.style = A.style; p.next = t + (p.nextSpd ?? A.speed); p.nextSpd = null;
     }
     if (trace) trace.push({ t, hp: Math.max(0, hp), phase: proc == null ? 'to 70s' : st.proc50 == null ? 'to 50s' : 'to 30s' });
     if (trace) for (let k = tr0; k < trace.length; k++) {   // hover text on this tick's attacks, as in the other rooms: gear, target, spec
       const x = trace[k], p = x.i != null && x.code ? ps[x.i] : null; if (!p || x.gear) continue;
-      const style = /^(IB|IBS|IBL|IBU|IR|AY)$/.test(x.code) ? 'mage' : /^(S|C|HB|DB|EM|BGS)$/.test(x.code) ? 'melee' : 'range';
-      const w = SPELL_WEAPON[x.code] || (Object.values(ATTACKS).find((a) => a.code === x.code && a.weapon) || {}).weapon || null;
+      const style = /^(IB|IBS|IBL|IBU|IR|AY|SB|Zt)$/.test(x.code) ? 'mage' : /^(S|C|HB|DB|EM|BGS|SuB|OB|SW|HA|CA|BGA|EMA|DA)$/.test(x.code) ? 'melee' : 'range';
+      const w = x.w || SPELL_WEAPON[x.code] || (Object.values(ATTACKS).find((a) => a.code === x.code && a.weapon) || {}).weapon || null;
       const set = worn(p.gear, style, w || undefined); x.gear = Object.entries(set).filter(([, v]) => v && v !== 'none').map(([, v]) => v).join(', ');
       x.target = x.tgt ? String(x.tgt).replace(/^([NS]\d[ab]?)@(\d+)$/, '$2s $1') : 'Maiden';
       if (spec0[p.i] !== p.spec || ATTACKS_SPEC.has(x.code)) { x.spec = spec0[p.i]; x.specAfter = p.spec; x.regenIn = p.spec >= 100 ? null : Math.max(0, p.regenAt - t); }

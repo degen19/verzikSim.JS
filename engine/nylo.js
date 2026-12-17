@@ -64,7 +64,7 @@ import { hit_chance } from './sim.js';
 import { worn, bonuses, bestWorn } from './loadout.js';
 import { tbowMult } from './sote.js';
 import { hitMV, scytheMV, clawMV, halbMV, constMV } from './expdmg.js';
-import { ITEMS, tome_attack, shadow_attack } from './gear.js';
+import { ITEMS, tome_attack, shadow_attack, magicEff } from './gear.js';
 
 export const SCYTHE_DELAY = 1, TBOW_DELAY = 2, AYAK_DELAY = 2, TOME_DELAY = 2, SHADOW_DELAY = 3, BP_DELAY = 2, ZCB_DELAY = 2;
 export const BOSS_HITS = [2, 6], SPAWN_HITS = [1, 5];       // his attacks: ticks into a form (spawn form: one earlier)
@@ -116,7 +116,7 @@ export function nyloShadow(p) {
 export function nyloAyak(p) {
   const set = W(p, 'mage', 'Eye of ayak'), b = bonuses(set);
   const mx = Math.floor((Math.floor(MAGIC / 3) - 6) * (100 + b.mdmg + 4) / 100);
-  return [hit_chance((Math.floor(MAGIC * 1.25) + 9) * (b.atk[3] + 64), defRoll('magic')), mx, setText(set)];
+  return [hit_chance(magicEff(MAGIC, 1.25, b.mageVoid) * (b.atk[3] + 64), defRoll('magic')), mx, setText(set)];
 }
 /** Dragon claws spec (4 ticks): the 4-roll cascade -> [hits[4], chance, max, gear]. */
 function clawSpec(p, d, rng) {

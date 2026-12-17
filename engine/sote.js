@@ -31,7 +31,7 @@
 // Str / Def, range potted 112 Ranged, 99 Magic, Piety or Zeal for melee, Rigour / Augury for prefires).
 import { hitMV, sumMV, scytheMV, clawMV, halbMV, constMV } from './expdmg.js';
 import { hit_chance } from './sim.js';
-import { ITEMS } from './gear.js';
+import { ITEMS, magicEff, ELITE_VOID_MAGE } from './gear.js';
 import { worn, bonuses, bestWorn } from './loadout.js';
 import { REDEMPTION_HEAL } from './supplies.js';
 import { rollMaze, underToStart, runnersToStart } from './sotemaze.js';
@@ -231,10 +231,10 @@ export function prefireNumbers(p, kind, defLvl, t = 0) {
     if (pf.spec) roll *= 2;                                           // ZCB spec: double accuracy
     return { ch: hit_chance(roll, defRoll(defLvl, 'range')), mx, style: 'range', ruby: pf.weapon === 'Zaryte crossbow' };
   }
-  const ea = Math.floor(99 * 1.25) + 8;
+  const ea = magicEff(99, 1.25, b.mageVoid, 8), vd = b.mageVoid ? ELITE_VOID_MAGE.dmg : 0;
   if (pf.weapon === "Tumeken's shadow") {
     const a = b.atk[3] * 3 + (ITEMS["Tumeken's shadow"].atk[3]) * 0;   // worn magic attack (staff included) x3
-    const d = Math.min(100, b.mdmg * 3);
+    const d = Math.min(100, (b.mdmg - vd) * 3) + vd;
     const mx = Math.floor((Math.floor(99 / 3) + 1) * (100 + d + 4) / 100);
     return { ch: hit_chance(ea * (a + 64), defRoll(defLvl, 'mage')), mx, style: 'mage' };
   }

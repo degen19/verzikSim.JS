@@ -9,7 +9,7 @@ import { parseBreakpoints } from './engine/optimize.js';
 import { settingsCard, tabsHtml, pane, wireSubtabs } from './subtabs.js';
 import { Rng } from './engine/rng.js';
 import { timelineHtml, successSteps, failSteps, raidNav } from './raidview.js';
-import { runMaiden, defaultMaidenPlan, seqOf, canDo, ATTACKS, PREFIRES, MAIDEN_HP, PREFIRE_TICK, SPELLS, spellsOf, TBOW_FROM, tbowFromOf, scheduleOf, atkOf, crabOf, hitLabel, S70_HITS, PROC_ROLES, PROC_DEFAULT, PROC_HITS, roleDefault, procedureOf, procedureOpts, DEATH_TICKS , FREEZE, FSPELL } from './engine/maiden.js';
+import { runMaiden, defaultMaidenPlan, seqOf, canDo, ATTACKS, PREFIRES, MAIDEN_HP, PREFIRE_TICK, SPELLS, spellsOf, TBOW_FROM, tbowFromOf, scheduleOf, atkOf, crabOf, hitLabel, S70_HITS, PROC_ROLES, PROC_DEFAULT, PROC_HITS, roleDefault, procedureOf, procedureOpts, asWrittenOpts, DEATH_TICKS , FREEZE, FSPELL, MAGIC_W, W_CODE, wOf, noOpts, CHIN_FUSE, CHIN_DIST, chinOf, ANY_TARGET } from './engine/maiden.js';
 
 const STORE = 'verzikSim.maiden.v1';           // {team: {cur, sets: {A, B?, C?}, report}}
 const SETS = ['A', 'B', 'C'];
@@ -36,23 +36,52 @@ const failOf = (f, x) => {
 
 // ---- a list line as the page shows it: the attack, then its target (spells always; on 5s a crab for a melee / chin
 // hit too - the default is the sim's choice), then the weapon a spell is cast with. One code per line underneath.
-const pref0 = (a) => String(a).split(':')[0];
-const SPEC_CODES = new Set(['chally', 'challyf', 'claws', 'clawc', 'dinhs', 'maul', 'bgs', 'zcbs', 'ralos', 'ralosl']);
+const pref0 = (a) => noOpts(a).split(':')[0];
+const SPEC_CODES = new Set(['chally', 'challyf', 'claws', 'clawc', 'dinhs', 'maul', 'bgs', 'zcbs', 'ralos', 'ralosl', 'tomes']);
 /** The colour class of a line: spells blue, special attacks purple. */
-const hueOf = (a) => { const p = pref0(a); return ['ib', 'ibs', 'ibl', 'ibu', 'ir', 'barrage', 'blitz', 'burst', 'rush'].includes(p) ? 'hspell' : SPEC_CODES.has(p) || ['chally', 'claws', 'dinhs', 'maul', 'zcbs'].includes(p) ? 'hspec' : ''; };
+const hueOf = (a) => { const p = pref0(a); return ['ib', 'ibs', 'ibl', 'ibu', 'ir', 'barrage', 'blitz', 'burst', 'rush', 'sb', 'shadow'].includes(p) ? 'hspell' : SPEC_CODES.has(p) || ['chally', 'claws', 'dinhs', 'maul', 'zcbs'].includes(p) ? 'hspec' : ''; };
 const SPELL_P = { ib: 'barrage', ibs: 'barrage', ibl: 'blitz', ibu: 'burst', ir: 'rush' };
+/** A spell's default weapon by its code (a line naming another weapon carries '!kodai' / '!ias' / '!sas' / '!ayak'). */
+const SPELL_DEF_W = { ib: 'kodai', ibs: 'ias', ibl: 'ayak', ibu: 'ayak', ir: 'kodai', sb: 'sas' };
+const SPELL_ATK = { barrage: 'ib', blitz: 'ibl', burst: 'ibu', rush: 'ir', shadow: 'sb' };
+/** The melee weapons' own lines (shown for the weapons in the player's Gear). */
+const MELEE_W = { scythe: 'Scythe of vitur', chally: 'Crystal halberd', claws: 'Dragon claws', dinhs: "Dinh's bulwark", maul: 'Elder maul', bgs: 'Bandos godsword', blades: 'Sulphur blades', oblig: 'Obligator', swift: 'Swift blade', hally: 'Crystal halberd', clawa: 'Dragon claws', bgsa: 'Bandos godsword', maula: 'Elder maul', dina: "Dinh's bulwark", tomes: "Zorya's tome", tomeb: "Zorya's tome", tome: "Zorya's tome" };
 const ATK_GROUPS = [
-  ['Spells', [['barrage', 'Ice barrage'], ['blitz', 'Ice blitz'], ['burst', 'Ice burst'], ['rush', 'Ice rush']]],
-  ['Melee', [['scythe', 'Scythe'], ['chally', 'Halberd spec'], ['claws', 'Claw spec'], ['dinhs', "Dinh's spec"], ['maul', 'Elder maul spec']]],
-  ['Range', [['tbr', 'Tbow (rapid)'], ['tba', 'Tbow (accurate)'], ['bp', 'Blowpipe'], ['ax', 'Ascension xbows'], ['zcbs', 'ZCB spec'], ['ralos', 'Ralos spec (rapid)'], ['ralosl', 'Ralos spec (long range)'], ['chin', 'Chinchompa']]],
+  ['Spells', [['barrage', 'Ice barrage'], ['blitz', 'Ice blitz'], ['burst', 'Ice burst'], ['rush', 'Ice rush'], ['shadow', 'Shadow barrage']]],
+  ['Magic', [['tomes', 'Tome spec'], ['tomeb', 'Tome auto (buffed)'], ['tome', 'Tome auto (standard)']]],
+  ['Melee', [['scythe', 'Scythe'], ['chally', 'Halberd spec'], ['claws', 'Claw spec'], ['dinhs', "Dinh's spec"], ['maul', 'Elder maul spec'], ['bgs', 'BGS spec'],
+    ['blades', 'Sulphur blades'], ['oblig', 'Obligator (smash)'], ['swift', 'Swift blade'], ['hally', 'Crystal halberd'], ['clawa', 'Dragon claws'], ['bgsa', 'Bandos godsword'], ['maula', 'Elder maul'], ['dina', "Dinh's bulwark (pummel)"]]],
+  ['Range', [['tbr', 'Tbow (rapid)'], ['tba', 'Tbow (accurate)'], ['bp', 'Blowpipe'], ['ax', 'Ascension xbows'], ['zcb', 'ZCB'], ['zcbs', 'ZCB spec'], ['ralos', 'Ralos spec (rapid)'], ['ralosl', 'Ralos spec (long range)'], ['chin', 'Chinchompa']]],
   ['Other', [['surge', 'Surge potion (+25% spec)'], ['lose', 'Lose 1 tick']]],
 ];
+/** The magic weapons a player can cast a spell with (from their Gear), as line codes. */
+const magicWs = (gear) => Object.entries(MAGIC_W).filter(([, w]) => (gear.weapons || []).includes(w)).map(([c]) => c);
+/** A Zorya's tome check before a run: every buffed auto needs a tome spec before it (a spec that hits gives 3; one while
+ *  buffed takes one and gives 3), and a buffed auto can't be a list's last line (it repeats until the proc). -> the
+ *  problem, or null. Lists in order: Start, 70s, 50s, 30s; best case (every spec hits). */
+function tomeProblem(p) {
+  let n = 0;
+  for (const [ph, L] of [['Start', p.seq], ['70s', (p.s70 || {}).seq], ['50s', (p.s50 || {}).seq], ['30s', (p.s30 || {}).seq]]) {
+    for (const [j, a] of (L || []).entries()) {
+      const k = pref0(a), at = ph === 'Start' ? (j === 0 ? 'the prefire' : `Start hit ${j}`) : `${ph} line ${j + 1}`;
+      if (k === 'tomes') n = Math.max(0, n - 1) + 3;
+      if (k !== 'tomeb') continue;
+      if (n <= 0) return `${at}: out of buffed tome autos (each tome spec that hits gives 3)`;
+      n--;
+      if (j === L.length - 1) return `${at}: a buffed tome auto as the last line repeats until the proc and runs out - add a line after it`;
+    }
+  }
+  return null;
+}
 const ATK_NAME = Object.fromEntries(ATK_GROUPS.flatMap(([, l]) => l));
 const niceT = (x) => String(x).replace(/^([NS]\d[ab]?)@(\d+)$/, '$2s $1').replace(/^pile$/, 'the older pile').replace(/^([34]s)$/, 'the $1');
 /** A code -> {atk, tgt, wpn, mode, n, hold} (atk: an ATK_NAME key, or the code itself when the page has no other way to show it). */
 function lineParts(code) {
-  const a = String(code), p = a.split(':')[0], rest = a.split(':').slice(1).join(':'); let m;
-  if (SPELL_P[p]) { const h = /\+(\d+)$/.exec(rest); return { atk: SPELL_P[p], tgt: rest.replace(/\+\d+$/, ''), wpn: p === 'ibs' ? 'sceptre' : p === 'ib' ? 'kodai' : p === 'ir' ? 'kodai' : 'ayak', hold: h ? Number(h[1]) : null }; }
+  const W = wOf(code), a = noOpts(code), p = a.split(':')[0], rest = a.split(':').slice(1).join(':'); let m;
+  if (SPELL_P[p]) { const h = /\+(\d+)$/.exec(rest); return { atk: SPELL_P[p], tgt: rest.replace(/\+\d+$/, ''), wpn: W ? W_CODE[W] : SPELL_DEF_W[p], hold: h ? Number(h[1]) : null }; }
+  if (p === 'sb') return { atk: 'shadow', tgt: rest === 'maiden' ? '' : rest, wpn: W ? W_CODE[W] : 'sas' };
+  if (ANY_TARGET.has(p)) return { atk: p, tgt: rest === 'maiden' ? '' : rest };
+  if (/^chin/.test(p)) { const c = chinOf(code); return { atk: 'chin', tgt: p === 'chinpa' ? 'acc' : p === 'chin' ? '3s' : p === 'chin4' ? '4s' : '', fuse: c.fuse, band: c.band, cset: c.set }; }
   if (a === 'scythe' || ['qscy', 'tdps', 'qs1', 'scyf', 'tclean'].includes(a)) return { atk: 'scythe', tgt: '' };
   if ((m = /^scy[ck]:([^:|]+)/.exec(a))) return { atk: 'scythe', tgt: m[1] };
   if (/^s1if:/.test(a)) return { atk: 'scythe', tgt: 'S1@70' };
@@ -75,14 +104,15 @@ function lineCode(P, five) {
   const T = P.tgt || '';
   switch (P.atk) {
     case 'barrage': case 'blitz': case 'burst': case 'rush': {
-      const pre = P.atk === 'barrage' ? (P.wpn === 'sceptre' ? 'ibs' : 'ib') : P.atk === 'blitz' ? 'ibl' : P.atk === 'burst' ? 'ibu' : 'ir';
-      return `${pre}:${T || 'S1'}${P.hold ? `+${P.hold}` : ''}`; }
+      const pre = P.atk === 'barrage' ? (P.wpn === 'ias' ? 'ibs' : 'ib') : SPELL_ATK[P.atk], mk = P.wpn && P.wpn !== SPELL_DEF_W[pre] ? `!${P.wpn}` : '';
+      return `${pre}:${T || 'S1'}${mk}${P.hold ? `+${P.hold}` : ''}`; }
+    case 'shadow': return `sb${T ? `:${T}` : ''}${P.wpn && P.wpn !== 'sas' ? `!${P.wpn}` : ''}`;
     case 'scythe': if (!T) return 'scythe'; return five ? `scyc:${T}:25|scythe` : `scyk:${T}`;   // the crab while it's worth it, else her
     case 'chally': return T ? `chally:${T}` : 'chally';
     case 'claws': return T ? `clawc:${T}` : 'claws';
     case 'dinhs': return 'dinhs';
-    case 'chin': return 'chinp';
-    default: return P.atk;
+    case 'chin': return `chinp${P.cset ? `!${P.fuse || 'rap'}!${CHIN_DIST[P.band ?? 1][0]}` : ''}`;
+    default: return ANY_TARGET.has(P.atk) && T ? `${P.atk}:${T}` : P.atk;
   }
 }
 /** Spells: the crab (or clump) they're cast on. Melee specs and scythes: Maiden or a crab (CRAB_T) - the sim decides
@@ -94,10 +124,18 @@ function targetsOf(atk, five) {
   if (atk === 'blitz' || atk === 'rush') return [...crabs1, ...waves].map((x) => [x, niceT(x)]);
   return null;
 }
-const CRAB_T = (five) => (five ? ['N1@70', 'N2@70', 'S1@70', 'S2@70', 'N1@50', 'N2@50', 'S1@50', 'S2@50', 'N1', 'N2', 'S1', 'S2', 'N3', 'S3', 'N4', 'S4'] : ['S1', 'N1', 'S2', 'N2']);
-const ON_CRAB = new Set(['scythe', 'chally', 'claws']);
+const SPAWN_IDS = ['N1', 'N2', 'N3', 'N4a', 'N4b', 'S1', 'S2', 'S3', 'S4a', 'S4b'];
+/** A crab target: this wave's (N1) or one wave's (N1@70), every spawn (both 4s on each side). */
+const CRAB_T = (five) => (five ? [...[70, 50, 30].flatMap((w) => SPAWN_IDS.map((id) => `${id}@${w}`)), ...SPAWN_IDS] : ['S1', 'N1', 'S2', 'N2']);
+const ON_CRAB = new Set(['scythe', 'chally', 'claws', 'shadow', ...ANY_TARGET]);
 /** What a Start list can hold after the prefire (no crabs out yet). */
-const START_HITS = ['tbr', 'tba', 'bp', 'ax', 'zcb', 'zcbs', 'ralos', 'ralosl', 'maul', 'bgs', 'claws', 'chally', 'scythe', 'aya', 'surge', 'lose'];
+const START_HITS = ['tbr', 'tba', 'bp', 'ax', 'zcb', 'zcbs', 'ralos', 'ralosl', 'sb', 'tomes', 'tomeb', 'tome', 'maul', 'bgs', 'claws', 'chally', 'scythe', 'blades', 'oblig', 'swift', 'hally', 'clawa', 'bgsa', 'maula', 'dina', 'aya', 'surge', 'lose'];
+const owns = (gear, w) => (gear.weapons || []).includes(w);
+/** A spell line's weapon pick: the player's magic weapons (and the one on the line). */
+const wpnSel = (attr, gear, cur) => { const ws = [...new Set([...magicWs(gear), cur])]; return `<div class="mrow psub"><span class="muted">↳</span><select ${attr} title="The weapon they cast it with (the Gear tab's magic weapons)">${ws.map((c) => `<option value="${c}" ${c === cur ? 'selected' : ''}>${esc(MAGIC_W[c])}${owns(gear, MAGIC_W[c]) ? '' : ' (not in Gear)'}</option>`).join('')}</select></div>`; };
+/** The weapon a spell line uses after a change: the one it had if they have it, else the spell's default if they have
+ *  that, else their first magic weapon. */
+const pickW = (gear, atk, cur) => { const ws = magicWs(gear), d = SPELL_DEF_W[atk === 'barrage' ? 'ib' : SPELL_ATK[atk]]; return cur && ws.includes(cur) ? cur : ws.includes(d) ? d : ws[0] || d; };
 const fsec = (x) => { const s2 = x * 0.6; return s2 >= 60 ? `${Math.floor(s2 / 60)}:${(s2 % 60).toFixed(1).padStart(4, '0')}` : `${s2.toFixed(1)}s`; };
 const SPELL_TIP = {
   ancients: 'Ancients: they can freeze the crabs when they spawn (comes with the crabs)',
@@ -113,6 +151,10 @@ export function createMaiden(host, { getTeam }) {
   const persist = () => saveKey(STORE, state);
   const team = () => Number(getTeam()) || 4;
   const isProc = () => team() === 3 || team() === 4;   // 3s / 4s: the team's procedure (roles + specs per phase); the engine does the rest
+  /** 5s, or a 3s / 4s set run as written (no procedure picks): every line as listed, with the 5s choices on the page. */
+  const fiveOf = (st) => !isProc() || !!(st && st.asWritten);
+  /** The engine options for a run's scale and set (the procedure, or its lines as written). */
+  const engOpts = (run, t) => (run.asWritten ? asWrittenOpts(t) : procedureOpts(t));
   host.innerHTML = `${settingsCard('Maiden settings', '<div data-cfg></div>')}
     ${tabsHtml([['rep', 'Report']])}
     ${pane('rep', 'data-rep', `
@@ -200,8 +242,9 @@ export function createMaiden(host, { getTeam }) {
         const x = sc[j] || {}, mates = x.tbow ? ps.filter((q, i) => i !== k && tbowLands[i].includes(x.land)).map((q) => q.name) : [];
         const txt = line(x, j === p.seq.length - 1, a) + (mates.length ? ` · same tick as ${mates.join(', ')}` : '');
         return `${j === 0 ? '<div class="mlab">Prefire</div>' : j === 1 ? '<div class="mlab">Then</div>' : ''}<div class="mrow">
-          <select title="${j === 0 ? 'Prefire' : `Hit ${j}`}"  data-seq="${k}|${j}" class="${canDo(p.gear, a) ? '' : 'bad'} ${hueOf(a)}">${opts(j === 0 ? PREFIRES : (START_HITS.includes(a) ? START_HITS : [a, ...START_HITS]), a, p.gear)}</select>
+          <select title="${j === 0 ? 'Prefire' : `Hit ${j}`}"  data-seq="${k}|${j}" class="${canDo(p.gear, a) ? '' : 'bad'} ${hueOf(a)}">${opts((j === 0 ? PREFIRES : (START_HITS.includes(noOpts(a)) ? START_HITS : [noOpts(a), ...START_HITS])).filter((c) => !MELEE_W[c] || owns(p.gear, MELEE_W[c]) || c === noOpts(a)), noOpts(a), p.gear)}</select>
           ${j > 0 ? `<button class="ghost sm mx" data-del="${k}|${j}" title="Remove this hit">&times;</button>` : '<span class="mx"></span>'}</div>
+          ${noOpts(a) === 'sb' ? wpnSel(`data-sw="${k}|${j}"`, p.gear, wOf(a) ? W_CODE[wOf(a)] : 'sas') : ''}
           ${x.skip ? `<div class="mwhen skip">skipped - ${esc(x.skip)}</div>` : ''}`;
       }).join('');
       const tbows = p.seq.slice(1).some((a) => a === 'tbr' || a === 'tba');
@@ -283,28 +326,29 @@ export function createMaiden(host, { getTeam }) {
     const colPhase = (ph) => (p, k) => {
       const q = (p[`s${ph}`] || { seq: [] }).seq, tbows = q.some((a) => a === 'tbr' || a === 'tba');
       let off = 1, firstFz = true;
-      const five = !isProc();
+      const five = fiveOf(st);
       const rows = q.map((a, j) => {
         const A = atkOf(a) || {}, pr = pref(a), F = FSPELL[pr], hold = /\+(\d+)$/.exec(String(a)), last = j === q.length - 1, P = lineParts(a), key = `${k}|${ph}|${j}`;
         if (hold) off = Math.max(off, Number(hold[1]));
         let when = `+${off}`;
-        if (F || pr === 'ir') { const dur = pr === 'ir' ? FREEZE.rush[0] : FREEZE[F.spell][F.sc]; when += ` · ${dur} ticks`; }
+        if (F || pr === 'ir') { const sc = P.wpn === 'ias' ? 1 : 0, dur = pr === 'ir' ? FREEZE.rush[sc] : FREEZE[F.spell][sc]; when += ` · ${dur} ticks`; }
         if ((a === 'zcbs' || a === 'zcb') && A.delay != null) when += ` · lands +${off + A.delay}`;
         if (last) when += ph === 30 ? ', then until she dies' : ', then until the proc';
         const tick = (F || pr === 'ir') && firstFz && (off === 1 || off === 2) ? `<div class="pwhen"><b>${off === 1 ? 'First tick' : 'Second tick'}</b></div>` : '';
         if (F || pr === 'ir') firstFz = false;
-        const known = ATK_NAME[P.atk] != null, atkSel = `<select title="Line ${j + 1} after the ${ph}s proc" data-patk="${key}" class="${canDo(p.gear, a) && (!(F || pr === 'ir') || p.spells.ancients) ? '' : 'bad'} ${hueOf(P.atk)}">${known ? '' : `<option value="${esc(P.atk)}" selected>${esc(hitLabel(a))}</option>`}${ATK_GROUPS.map(([g, l]) => `<optgroup label="${g}">${l.filter(([v]) => !(v === 'finz' && five)).map(([v, n]) => `<option value="${v}" class="${hueOf(v)}" ${v === P.atk ? 'selected' : ''}>${esc(n)}${canDo(p.gear, lineCode({ atk: v, tgt: (targetsOf(v, five) || [['']])[0][0], wpn: 'kodai' }, five)) ? '' : ' (not in Gear)'}</option>`).join('')}</optgroup>`).join('')}</select>`;
+        const known = ATK_NAME[P.atk] != null, atkSel = `<select title="Line ${j + 1} after the ${ph}s proc" data-patk="${key}" class="${canDo(p.gear, a) && (!(F || pr === 'ir') || p.spells.ancients) ? '' : 'bad'} ${hueOf(P.atk)}">${known ? '' : `<option value="${esc(P.atk)}" selected>${esc(hitLabel(a))}</option>`}${ATK_GROUPS.map(([g, l]) => `<optgroup label="${g}">${l.filter(([v]) => !(v === 'finz' && five) && (!MELEE_W[v] || owns(p.gear, MELEE_W[v]) || v === P.atk)).map(([v, n]) => `<option value="${v}" class="${hueOf(v)}" ${v === P.atk ? 'selected' : ''}>${esc(n)}${canDo(p.gear, lineCode({ atk: v, tgt: (targetsOf(v, five) || [['']])[0][0], wpn: SPELL_ATK[v] ? pickW(p.gear, v, null) : undefined }, five)) ? '' : ' (not in Gear)'}</option>`).join('')}</optgroup>`).join('')}</select>`;
         let sub = '';
         const T = targetsOf(P.atk, five);
         if (T) sub += `<div class="mrow psub"><span class="muted">→</span><select data-ptgt="${key}">${T.map(([v, l]) => `<option value="${esc(v)}" ${v === (P.tgt || '') ? 'selected' : ''}>${esc(l)}</option>`).join('')}${T.some(([v]) => v === (P.tgt || '')) ? '' : `<option selected>${esc(niceT(P.tgt))}</option>`}</select></div>`;
-        if (ON_CRAB.has(P.atk)) { const onC = !!P.tgt, CT = CRAB_T(five);
+        if (ON_CRAB.has(P.atk)) { const onC = !!P.tgt, CT = CRAB_T(five || ANY_TARGET.has(P.atk) || P.atk === 'shadow');   // a plain attack (or Shadow barrage) runs as written in any scale
           sub += `<div class="mrow psub"><span class="muted">→</span><select data-pkind="${key}"><option value="" ${onC ? '' : 'selected'}>Maiden</option><option value="crab" ${onC ? 'selected' : ''}>Crab</option></select></div>${onC ? `<div class="mrow psub" style="margin-left:22px"><span class="muted">→</span><select data-ptgt="${key}">${CT.map((x) => `<option value="${x}" ${x === P.tgt ? 'selected' : ''}>${esc(niceT(x))}</option>`).join('')}${CT.includes(P.tgt) ? '' : `<option selected>${esc(niceT(P.tgt))}</option>`}</select></div>` : ''}`; }
-        if (P.atk === 'barrage') sub += `<div class="mrow psub"><span class="muted">↳</span><select data-wpn="${key}"><option value="kodai" ${P.wpn !== 'sceptre' ? 'selected' : ''}>Kodai wand</option><option value="sceptre" ${P.wpn === 'sceptre' ? 'selected' : ''}>Ice ancient sceptre</option></select></div>`;
-        else if (P.atk === 'blitz' || P.atk === 'burst') sub += '<div class="mrow psub"><span class="muted">↳ Eye of Ayak</span></div>';
-        else if (P.atk === 'rush') sub += '<div class="mrow psub"><span class="muted">↳ Kodai wand</span></div>';
+        if (SPELL_ATK[P.atk]) sub += wpnSel(`data-wpn="${key}"`, p.gear, P.wpn);
+        if (P.atk === 'chin' && five) { const c = chinOf(a);
+          sub += `<div class="mrow psub"><span class="muted">↳</span><select data-cfuse="${key}" title="Fuse: Accurate (short) +3 Ranged, 4 ticks; Rapid (medium) 3 ticks; Longrange (long) 4 ticks">${Object.entries(CHIN_FUSE).map(([f, F]) => `<option value="${f}" ${c.set && c.fuse === f ? 'selected' : ''}>${esc(F.label)}</option>`).join('')}${c.set ? '' : '<option value="" selected>Rapid, 4-5 tiles (the old default)</option>'}</select></div>
+            <div class="mrow psub"><span class="muted">↳</span><select data-cdist="${key}" title="How far they throw from - accuracy by fuse: accurate 100 / 75 / 50%, rapid 75 / 100 / 75%, longrange 50 / 75 / 100% at 0-3 / 4-6 / 7+ tiles; lands in ${CHIN_DIST.map(([, , d]) => 1 + Math.floor((3 + d) / 6)).join(' / ')} ticks">${CHIN_DIST.map(([d, l], i) => `<option value="${i}" ${c.set && c.band === i ? 'selected' : ''}>${esc(l)}</option>`).join('')}${c.set ? '' : '<option value="" selected>(4-5 tiles)</option>'}</select></div>`; }
         const out = `<div class="mrow">${atkSel}
           ${q.length > 1 ? `<button class="ghost sm mx" data-delp="${key}" title="Remove this line">&times;</button>` : '<span class="mx"></span>'}</div>${sub}`;
-        off += Math.max(0, A.speed ?? 5);
+        off += Math.max(0, P.atk === 'chin' && P.cset ? chinOf(a).speed : A.speed ?? 5);
         return out;
       }).join('');
       return `<div class="mcol"><div class="mhead"><b>${esc(p.name)}</b><span class="small muted prole">${esc(roleLine(p))}</span>
@@ -319,7 +363,7 @@ export function createMaiden(host, { getTeam }) {
     const startCol = (p, k) => col(p, k).replace('<div class="mspells">', `${isProc() ? '' : `<label class="small muted mfrom" title="Which side of her they melee from (freezers cast from the east)">Stands <select data-side="${k}">${[['', 'Auto'], ['E', 'East'], ['N', 'North'], ['S', 'South']].map(([v, l]) => `<option value="${v}" ${(p.side || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`}<div class="mspells">`);
     const NOTE = {
       start: 'Each hit goes as soon as their attack timer allows; their last hit repeats until the 70s proc. Lose 1 tick: their next hit goes a tick later. A hit they can\'t do (not in their Gear, or not enough spec) is skipped. Ranged gear on Rigour at 112 Ranged, melee gear on their prayer (Zeal unless set in the Gear tab) at 118; Vengeance up from the start.',
-      70: 'Each line goes as soon as their attack timer allows; their last line repeats until the next proc. A Scythe on a crab goes on her when the crab isn\'t worth it; a spec they can\'t do falls back on its own.',
+      70: 'Each line goes as soon as their attack timer allows; their last line repeats until the next proc. A Scythe on a crab goes on her when the crab isn\'t worth it; a spec they can\'t do falls back on its own. Any plain attack (bows, blowpipe, ZCB, Shadow barrage, the tome, the melee weapons) can go on her or on a crab - a wave\'s (70s N1) or this wave\'s (N1); once that crab is dead or has reached her, the line goes on her. Spells are cast with the weapon picked under them. Tome: a spec that hits gives 3 buffed autos (2 ticks each, for 50 ticks); a buffed line after a missed spec goes as a standard auto.',
       50: 'A crab can be a wave (70s S2) or a clump (the 3s / the 4s). Their last line repeats until the next proc.',
       30: 'End a list with Scythe then Halberd spec: they scythe until the halberd\'s time (the last swing before a crab reaches her, or earlier when it likely kills her). Their last line repeats until she dies.',
       end: 'After their 30s list, until she dies. The room ends 8 ticks after the killing blow lands.' };
@@ -331,7 +375,7 @@ export function createMaiden(host, { getTeam }) {
         <div class="muted small" style="margin:-2px 0 10px"><b style="color:var(--ink)">${curTab[1]}${/^\d/.test(curTab[0]) ? ' proc' : ''}</b> - ${curTab[2]}</div>
         <div class="mgrid" data-n="${ps.length}" style="--n:${ps.length}">${body}</div>
         ${NOTE[curTab[0]] ? `<p class="muted small" style="margin:10px 0 0">${NOTE[curTab[0]]}</p>` : ''}`);
-    { const bl = rep.querySelector('[data-rblurb]'); if (bl) bl.textContent = isProc() ? 'The whole room, prefires to her death: the freezes, leaks and her heals, the DPS, specs and cleave on every wave - what the lists say, with the sim taking over where the procedure calls for it. The report adds where it went off the list.' : true ? 'The whole room, prefires to her death: every list in order (Start, 70s, 50s, 30s), the freezes, leaks and her heals.' : 'The prefires to her 70s proc, then the 70s crabs (Ice barrage freezes, leaks and her heals) to her 50s proc - damage carries over. Chinchompas, Dinh\'s, scythe cleave and the later phases come next.'; }
+    { const bl = rep.querySelector('[data-rblurb]'); if (bl) bl.textContent = isProc() && !st.asWritten ? 'The whole room, prefires to her death: the freezes, leaks and her heals, the DPS, specs and cleave on every wave - what the lists say, with the sim taking over where the procedure calls for it. The report adds where it went off the list.' : true ? 'The whole room, prefires to her death: every list in order (Start, 70s, 50s, 30s), the freezes, leaks and her heals.' : 'The prefires to her 70s proc, then the 70s crabs (Ice barrage freezes, leaks and her heals) to her 50s proc - damage carries over. Chinchompas, Dinh\'s, scythe cleave and the later phases come next.'; }
     cfg.innerHTML = `<style>
         .msec{border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin-top:10px}.msec>summary{cursor:pointer;list-style:none;display:flex;align-items:baseline;gap:8px}.msec>summary::-webkit-details-marker{display:none}
         .msec>summary::before{content:'▸';color:var(--ink2);font-size:12px;display:inline-block;transition:transform .15s}.msec[open]>summary::before{transform:rotate(90deg)}.msec>summary h4{margin:0;display:inline}.msec[open]>summary{margin-bottom:8px}.msec.off{opacity:.55}
@@ -355,6 +399,7 @@ export function createMaiden(host, { getTeam }) {
       <div class="row">
         <label>Gear<select data-s="gearSet">${GEAR_SETS.map((x) => `<option value="${x}" ${st.gearSet === x ? 'selected' : ''}>${esc(gearSetLabel(g, t, x))}</option>`).join('')}</select></label>
         
+        ${isProc() ? `<label class="pick" style="flex-direction:row;gap:6px;align-items:center" title="Off: the team's ${t}s procedure - the sim picks the freezes by spawns, the DPS's crabs, the Dinh's and chins timing from your lines. On: every line runs exactly as written, as in 5s (with the 5s target, wave and weapon choices) - the crabs that spawn are still random"><input type="checkbox" data-s="asWritten" ${st.asWritten ? 'checked' : ''}>Run my lines as written (as in 5s)</label>` : ''}
         <label class="pick" style="flex-direction:row;gap:6px;align-items:center" title="The player she attacks, with Vengeance up, stalls her attack so it lands on the tick their next scythe lands - its Vengeance can't proc her on a tick of its own. From the start to her 30s proc (team-wide)"><input type="checkbox" data-s="stall" ${st.stall ? 'checked' : ''}>Stall Veng to prevent troll procs</label>
         <span class="muted small">HP ${MAIDEN_HP[t].toLocaleString()} · 70s proc below ${(MAIDEN_HP[t] * 0.7).toLocaleString(undefined, { maximumFractionDigits: 1 })}</span>
       </div>
@@ -439,10 +484,11 @@ export function createMaiden(host, { getTeam }) {
     else if (el.dataset.seqp) { const [k, ph, j] = el.dataset.seqp.split('|').map(Number), q = st.players[k][`s${ph}`].seq, old = String(q[j] || ''); let v = el.value;
       if (/^ib:/.test(v) && /^ibs:/.test(old)) v = `ibs:${v.slice(3)}`;   // a new target keeps the weapon it's cast with
       q[j] = v; }
-    else if (el.dataset.patk || el.dataset.ptgt || el.dataset.pkind || el.dataset.wpn) {
-      const key = el.dataset.patk || el.dataset.ptgt || el.dataset.pkind || el.dataset.wpn, [k, ph, j] = key.split('|').map(Number), q = st.players[k][`s${ph}`].seq, five = !isProc(), P = lineParts(q[j]);
-      if (el.dataset.patk) { const tg = targetsOf(el.value, five); q[j] = lineCode({ atk: el.value, tgt: tg ? (tg.some(([v]) => v === P.tgt) ? P.tgt : tg[0][0]) : '', wpn: P.wpn || 'kodai' }, five); }
-      else if (el.dataset.pkind != null) q[j] = lineCode({ ...P, tgt: el.value === 'crab' ? CRAB_T(five)[0] : '' }, five);
+    else if (el.dataset.patk || el.dataset.ptgt || el.dataset.pkind || el.dataset.wpn || el.dataset.cfuse || el.dataset.cdist) {
+      const key = el.dataset.patk || el.dataset.ptgt || el.dataset.pkind || el.dataset.wpn || el.dataset.cfuse || el.dataset.cdist, [k, ph, j] = key.split('|').map(Number), q = st.players[k][`s${ph}`].seq, five = fiveOf(st), P = lineParts(q[j]), gear = (playersNow(st)[k] || {}).gear || {};
+      if (el.dataset.cfuse || el.dataset.cdist) { const c = chinOf(q[j]); q[j] = lineCode({ ...P, cset: true, fuse: el.dataset.cfuse ? el.value || 'rap' : c.set ? c.fuse : 'rap', band: el.dataset.cdist ? Number(el.value || 1) : c.set ? c.band : 1 }, five); }
+      else if (el.dataset.patk) { const tg = targetsOf(el.value, five), keepT = tg ? (tg.some(([v]) => v === P.tgt) ? P.tgt : tg[0][0]) : ON_CRAB.has(el.value) && ON_CRAB.has(P.atk) && CRAB_T(five).includes(P.tgt) ? P.tgt : ''; q[j] = lineCode({ atk: el.value, tgt: keepT, wpn: SPELL_ATK[el.value] ? pickW(gear, el.value, P.wpn) : undefined }, five); }
+      else if (el.dataset.pkind != null) q[j] = lineCode({ ...P, tgt: el.value === 'crab' ? CRAB_T(five || ANY_TARGET.has(P.atk) || P.atk === 'shadow')[0] : '' }, five);
       else if (el.dataset.ptgt) q[j] = lineCode({ ...P, tgt: el.value }, five);
       else q[j] = lineCode({ ...P, wpn: el.value }, five); }
     else if (el.dataset.cond) { const [k, ph, j] = el.dataset.cond.split('|').map(Number), q = st.players[k][`s${ph}`].seq, n = String(Math.max(0, Math.round(Number(el.value) || 0))), a = String(q[j]);
@@ -450,6 +496,7 @@ export function createMaiden(host, { getTeam }) {
     else if (el.dataset.side != null) { const k = Number(el.dataset.side); if (el.value) st.players[k].side = el.value; else delete st.players[k].side; }
     else if (el.dataset.spell) { const [k, sk] = el.dataset.spell.split('|'); st.players[Number(k)].spells[sk] = el.checked; }
     else if (el.dataset.seq) { const [k, j] = el.dataset.seq.split('|').map(Number); st.players[k].seq[j] = el.value; }
+    else if (el.dataset.sw) { const [k, j] = el.dataset.sw.split('|').map(Number); st.players[k].seq[j] = `sb${el.value === 'sas' ? '' : `!${el.value}`}`; }
     persist(); render();
   });
   const showRep = () => {
@@ -477,7 +524,7 @@ export function createMaiden(host, { getTeam }) {
    *  'Player N'), every attack, and who stands where. */
   const replayOf = (run, i, title) => {
     const room = [], log = [], trace = [], ps = run.players, t = team();
-    const res = runMaiden(ps, t, new Rng(`${run.seed}#${i}`), log, isProc() ? { ...procedureOpts(t), maxTick: 600, target: run.target, stall: run.stall, ignoreCrabs: (run.fail && run.fail.crabs) || null, room, trace } : { target: run.target, stall: run.stall, ignoreCrabs: (run.fail && run.fail.crabs) || null, to: 0, maxTick: 600, room, trace });
+    const res = runMaiden(ps, t, new Rng(`${run.seed}#${i}`), log, isProc() ? { ...engOpts(run, t), maxTick: 600, target: run.target, stall: run.stall, ignoreCrabs: (run.fail && run.fail.crabs) || null, room, trace } : { target: run.target, stall: run.stall, ignoreCrabs: (run.fail && run.fail.crabs) || null, to: 0, maxTick: 600, room, trace });
     const names = ps.map((p) => p.name), rx = new RegExp(names.map((n, k) => ({ n, k })).sort((a, b) => b.n.length - a.n.length).map((x) => x.n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g');
     const PN = (x) => x.replace(rx, (w) => `Player ${names.indexOf(w) + 1}`);
     const ev = {}; for (const l of log) { const m = /^t(\d+) (.*)$/.exec(l); if (m) (ev[m[1]] ||= []).push(PN(m[2])); }
@@ -503,7 +550,7 @@ export function createMaiden(host, { getTeam }) {
     <span class="muted small">Loads about 7 MB of models the first time.</span></div>`;
   const draw = (run, i, title) => {
     curRaid = { run, i, title };
-    const trace = [], res = runMaiden(run.players, team(), new Rng(`${run.seed}#${i}`), null, isProc() ? { ...procedureOpts(team()), maxTick: 600, target: run.target, stall: run.stall, ignoreCrabs: (run.fail && run.fail.crabs) || null, trace } : { target: run.target, stall: run.stall, ignoreCrabs: (run.fail && run.fail.crabs) || null, trace, to: 0, maxTick: 600 });
+    const trace = [], res = runMaiden(run.players, team(), new Rng(`${run.seed}#${i}`), null, isProc() ? { ...engOpts(run, team()), maxTick: 600, target: run.target, stall: run.stall, ignoreCrabs: (run.fail && run.fail.crabs) || null, trace } : { target: run.target, stall: run.stall, ignoreCrabs: (run.fail && run.fail.crabs) || null, trace, to: 0, maxTick: 600 });
     return renderBar() + timelineHtml({ trace, names: run.players.map((p) => p.name), bossName: 'Maiden', end: res.dead ?? res.proc30 ?? res.proc50 ?? 60, title, legend: LEGEND, from: 1 });
   };
   /** One set's numbers. */
@@ -712,13 +759,14 @@ export function createMaiden(host, { getTeam }) {
     let bps = []; try { bps = String(r.bps || '').trim() ? parseBreakpoints(r.bps) : []; } catch (x) { err.textContent = x.message; return; }
     const keys = r.sets.filter((k) => setOf(k)); if (!keys.length) { err.textContent = 'Tick at least one set to run.'; return; }
     const n = Math.max(100, Number(r.raids) || 10000), t = team(), seed = String(r.seed || '').trim() || `m${Date.now()}`;
-    const runs = keys.map((k) => { const st = setOf(k); return { k, label: setLabel(k), players: playersNow(st), target: st.target, stall: st.stall, fail: st.fail, seed, raids: [], all: 0, resets: {} }; });
+    const runs = keys.map((k) => { const st = setOf(k); return { k, label: setLabel(k), players: playersNow(st), target: st.target, stall: st.stall, fail: st.fail, asWritten: isProc() && !!st.asWritten, seed, raids: [], all: 0, resets: {} }; });
     // every hit on every player's list needs its weapon in their Gear: no run until it's there (or the hit's changed)
-    const missing = runs.flatMap((x) => x.players.flatMap((p) => [...new Set([...p.seq, ...p.s70.seq, ...((p.s50 || {}).seq || []), ...((p.s30 || {}).seq || [])].filter((c) => !canDo(p.gear, c)))].map((c) => `${runs.length > 1 ? `${x.label}: ` : ''}${p.name} - ${hitLabel(c)} (no ${atkOf(c).weapon} in ${gearSetLabel(loadGear(), t, setOf(x.k).gearSet)})`)));
+    const missing = runs.flatMap((x) => x.players.flatMap((p) => [...new Set([...p.seq, ...p.s70.seq, ...((p.s50 || {}).seq || []), ...((p.s30 || {}).seq || [])].filter((c) => !canDo(p.gear, c)))].map((c) => `${runs.length > 1 ? `${x.label}: ` : ''}${p.name} - ${hitLabel(c)} (no ${wOf(c) || (pref0(c) === 'sb' ? 'Shadow ancient sceptre' : atkOf(c).weapon)} in ${gearSetLabel(loadGear(), t, setOf(x.k).gearSet)})`)));
+    for (const x of runs) for (const p of x.players) { const why = tomeProblem(p); if (why) missing.push(`${runs.length > 1 ? `${x.label}: ` : ''}${p.name} - Zorya's tome: ${why}`); }
     if (isProc()) for (const x of runs) for (const p of x.players) {
       if ([p.s70, p.s50, p.s30].some((q) => q && q.seq.some((a) => a === 'tfz' || a === 'qfz')) && p.spells.ancients && !(p.gear.weapons || []).some((w) => w === 'Kodai wand' || w === 'Ice ancient sceptre')) missing.push(`${runs.length > 1 ? `${x.label}: ` : ''}${p.name} - freezes (no Kodai wand or Ice ancient sceptre)`);
     }
-    if (missing.length) { err.innerHTML = `Can't run - missing from the Gear tab:<br>${missing.map(esc).join('<br>')}<br><span class="muted">Add the item to that player's gear, or change the hit.</span>`; return; }
+    if (missing.length) { err.innerHTML = `Can't run:<br>${missing.map(esc).join('<br>')}<br><span class="muted">Add the item to that player's gear, or change the hit.</span>`; return; }
     job = { stop: false }; const me = job; btn('run').disabled = true; btn('stop').disabled = false;
     const pb = progressBar(status); pb.start();
     let i = 0;
@@ -735,7 +783,7 @@ export function createMaiden(host, { getTeam }) {
       const to = Math.min(n, i + Math.max(100, Math.floor(500 / runs.length)));
       try {
         for (; i < to; i++) for (const run of runs) {
-          const hps = [], room = [], x = runMaiden(run.players, t, new Rng(`${seed}#${i}`), null, isProc() ? { ...procedureOpts(t), maxTick: 600, target: run.target, stall: run.stall, ignoreCrabs: (run.fail && run.fail.crabs) || null, hps, room } : { target: run.target, stall: run.stall, ignoreCrabs: (run.fail && run.fail.crabs) || null, hps, to: 0, maxTick: 600, room });
+          const hps = [], room = [], x = runMaiden(run.players, t, new Rng(`${seed}#${i}`), null, isProc() ? { ...engOpts(run, t), maxTick: 600, target: run.target, stall: run.stall, ignoreCrabs: (run.fail && run.fail.crabs) || null, hps, room } : { target: run.target, stall: run.stall, ignoreCrabs: (run.fail && run.fail.crabs) || null, hps, to: 0, maxTick: 600, room });
           run.all++; const why = failOf(run.fail, x); if (why) { run.resets[why] = (run.resets[why] || 0) + 1; continue; }
           const lastRoom = room[room.length - 1], leakEarly = x.proc != null && lastRoom ? lastRoom.crabs.some((c) => c.leaked != null && c.leaked <= x.proc + 20) : false;
           // her average HP by tick: each raid's HP up to its proc, then held at what it had then (later sections come next)

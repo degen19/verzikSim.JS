@@ -160,10 +160,12 @@ const CODE_COL = {
   S: '#9aa3b5', TB: '#7bd88f', Z: '#e8d27a', ZCB: '#ffd54a', SB: '#6fd3e8', TS: '#6fd3e8', EM: '#c79bff', BGS: '#5fd0c0',
   C: '#ff9f5a', Ch: '#ff7ab8', H: '#ff6b6b', BP: '#b9e07a', R: '#ff9f9f', D: '#c79bff', P: '#ff66cc', SH: '#6fd3e8',
   E: '#8fb8ff', IB: '#8fd8ff', SuB: '#ffcf70', T: '#ff8a8a', Cs: '#d9a37a', Sh: '#6fd3e8', F: '#c0c4d0', '3t': '#c0c4d0', Zt: '#c9b98f',
+  OB: '#c0c4d0', SW: '#c0c4d0', HA: '#ff6b6b', CA: '#ff9f5a', BGA: '#5fd0c0', EMA: '#c79bff', DA: '#c0c4d0',
 };
 const CODE_NAME = { S: 'Scythe', TB: 'Twisted bow', Z: 'ZCB', ZCB: 'ZCB spec', SB: 'Shadow Barrage', TS: "Tumeken's shadow", EM: 'Elder maul spec',
   BGS: 'BGS spec', C: 'Claw spec', Ch: 'Crystal halberd spec', H: 'Soulflame horn', BP: 'Blowpipe', D: 'Dawnbringer spec', P: 'Surge pot', SH: 'Shadow',
-  E: 'Eye of ayak', SuB: 'Sulphur blades', T: 'Sang', Zt: "Zorya's tome", AX: 'Ascension crossbows', DD: 'Dragon dart', R: 'Forced spec regen', Cs: 'Claw scratch', IB: 'Ice barrage', Sh: 'Shadow', F: 'Tick fill', '3t': '3-tick weapon', Ra: 'Ralos spec' };
+  E: 'Eye of ayak', SuB: 'Sulphur blades', T: 'Sang', Zt: "Zorya's tome", AX: 'Ascension crossbows', DD: 'Dragon dart', R: 'Forced spec regen', Cs: 'Claw scratch', IB: 'Ice barrage', Sh: 'Shadow', F: 'Tick fill', '3t': '3-tick weapon', Ra: 'Ralos spec',
+  OB: 'Obligator', SW: 'Swift blade', HA: 'Crystal halberd', CA: 'Dragon claws', BGA: 'Bandos godsword', EMA: 'Elder maul', DA: "Dinh's bulwark" };
 // weapon icons: the OSRS Wiki's item images, downloaded once into img/icons (tools/fetch-icons.mjs) and served from
 // the site - never loaded from the wiki. The text code shows for any icon that isn't there.
 const ICONS = 'img/icons/';
@@ -172,7 +174,8 @@ const CODE_ICON = { S: 'Scythe_of_vitur', TB: 'Twisted_bow', Z: 'Zaryte_crossbow
   EM: 'Elder_maul', BGS: 'Bandos_godsword', C: 'Dragon_claws', Cs: 'Dragon_claws', Ch: 'Crystal_halberd', BP: 'Toxic_blowpipe', AX: 'Ascension_crossbows', DD: 'Dragon_dart',
   D: 'Dawnbringer', SuB: 'Sulphur_blades', T: 'Sanguinesti_staff', Sh: 'Tumekens_shadow', Shark: 'Shark', Redemption: 'Redemption',
   H: 'Soulflame_horn', E: 'Eye_of_ayak', SB: 'Shadow_Barrage', V: 'Vengeance', Ra: 'Tonalztics_of_ralos', Zt: 'Zoryas_tome',
-  HB: 'Crystal_halberd', DB: 'Dinhs_bulwark', CH: 'Black_chinchompa', AY: 'Eye_of_ayak' };
+  HB: 'Crystal_halberd', DB: 'Dinhs_bulwark', CH: 'Black_chinchompa', AY: 'Eye_of_ayak',
+  HA: 'Crystal_halberd', CA: 'Dragon_claws', BGA: 'Bandos_godsword', EMA: 'Elder_maul', DA: 'Dinhs_bulwark' };
 /** Freeze spells: the weapon cast with, with the spell's icon on it (one shared cell). */
 const SPELL_ICON = { IB: ['Kodai_wand', 'Ice_barrage'], IBS: ['Ice_ancient_sceptre', 'Ice_barrage'], IBL: ['Eye_of_ayak', 'Ice_blitz'], IBU: ['Eye_of_ayak', 'Ice_burst'], IR: ['Kodai_wand', 'Ice_rush'] };
 /** An icon by file name (nothing if the file isn't there). */

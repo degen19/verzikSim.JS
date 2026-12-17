@@ -1,6 +1,17 @@
 // Sim version and the "What's new" list shown on the page. Newest first. Keep CHANGELOG.md in step with this.
-export const VERSION = '1.42.1';
+export const VERSION = '1.43.0';
 export const CHANGES = [
+  { version: '1.43.0', date: '2026-12-17', items: [
+    'Gear: Void mage helm (Magic head). With the elite void top, robe and void knight gloves it gives +45% magic accuracy and +5% magic damage - in every room\'s magic attacks (Maiden\'s barrages, Tumeken\'s shadow, Zorya\'s tome, Eye of ayak, the Sotetseg prefire). The Gear tab notes it on each magic weapon. Elite void\'s ranged bonus now needs the Void ranger helm.',
+    'Maiden: Shadow barrage - a prefire (tick 5, lands tick 9) and an attack on her or on a crab (3x3, as the freezes). Cast with the Shadow ancient sceptre it drains 15% of her Defence (once); cast with another weapon it doesn\'t.',
+    'Maiden: every spell line (Ice barrage / blitz / burst / rush, Shadow barrage) picks the weapon it\'s cast with from the player\'s magic weapons in the Gear tab - Kodai wand, Ice ancient sceptre (the longer freeze), Shadow ancient sceptre, Eye of ayak - with that weapon\'s numbers.',
+    'Maiden: the melee weapons\' own attacks - Sulphur blades (two hits), Obligator (smash, 3 ticks), Swift blade, Crystal halberd, Dragon claws, Bandos godsword, Elder maul and Dinh\'s bulwark (pummel) - plus the BGS spec. Melee lines only list the weapons the player has.',
+    'Maiden: Zorya\'s tome - spec, buffed auto and standard auto. A spec that hits gives 3 buffed autos (2 ticks, +150% accuracy / +60% damage, for 50 ticks); a spec while buffed takes one and gives 3 more. A run won\'t start while a list has a buffed auto with none left to use (or as a list\'s last line) - it says which. A buffed auto after a spec that missed goes as a standard one.',
+    'Maiden: any plain attack (bows, blowpipe, Ascension, ZCB, Shadow barrage, the tome, the melee weapons) can target her or a crab - a wave\'s (70s N1, 50s N4a, 30s S4b) or this wave\'s. Once that crab is dead or has reached her, the line goes on her.',
+    'Maiden 3s / 4s: \'Run my lines as written (as in 5s)\' (per set) - every line runs exactly as listed, with the 5s targets, waves and weapons; the crabs still spawn at random (a freeze on one that didn\'t spawn is skipped, no tick lost). Off: the team\'s procedure as before.',
+    'Maiden: chinchompa lines pick their fuse - Rapid (medium, 3 ticks), Accurate (short, +3 Ranged, 4 ticks), Longrange (long, 4 ticks) - and the distance thrown from (0-3 / 4-6 / 7+ tiles): accuracy by the fuse\'s table, land delay by the distance. Lines without a choice play as before.',
+    'Maiden 3s: chinchompa lines no longer stop a run.',
+  ] },
   { version: '1.42.1', date: '2026-11-09', items: [
     'Verzik P1: Zorya\'s tome counts as a 3-tick weapon - an H on the chart is a plain tome auto (magic, 3 ticks; lands 3 ticks later), so a player with a tome and no Obligator / Eye of ayak no longer gets the "H needs a 3-tick weapon" warning, and their H is played instead of skipped. The P1 chart builder treats it as magic (like the Eye of ayak).',
     'Nylocas Solver, Optimizer and the Full raid solver\'s Nylocas procedure: the ranged tick fix in words, for each player and sequence - \'4bp tbow - stop at 80%\', \'tbow bp tbow - stop at 30%\', \'3bp tbow - thresholds make no difference - stop at your own preference\' - with their own 2-tick weapon (crossbows, darts: tbow dart tbow from N2 / N3). The large threshold table is gone.',

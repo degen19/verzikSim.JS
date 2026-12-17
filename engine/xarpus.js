@@ -67,7 +67,7 @@ import { rangedLevel, normRangePot } from './sote.js';
 import { hitMV, sumMV, scytheMV, clawMV, halbMV, constMV } from './expdmg.js';
 import { hit_chance } from './sim.js';
 import { worn, bonuses, bestWorn, slotItem } from './loadout.js';
-import { ITEMS } from './gear.js';
+import { ITEMS, magicEff } from './gear.js';
 
 export const SCREECH_AT = 0.33;               // of his starting HP (after the exhumeds' heals)
 /** The screech threshold for a starting HP. */
@@ -152,7 +152,7 @@ function bpSet(p) {
 function ayak(p) {
   const b = bonuses(bestWorn(p.gear, 'mage', 'Eye of ayak').set);
   const mx = Math.floor((Math.floor(MAGIC / 3) - 6) * (100 + b.mdmg + 4) / 100);
-  return [hit_chance((Math.floor(MAGIC * 1.25) + 9) * (b.atk[3] + 64), defRoll(0, 'mage')), mx];
+  return [hit_chance(magicEff(MAGIC, 1.25, b.mageVoid) * (b.atk[3] + 64), defRoll(0, 'mage')), mx];
 }
 function clawSpec(p, defLvl, rng) { const r = clawRolls(p, defLvl, rng); r.acc = melee(p, 'Dragon claws', 1, defLvl)[0]; return r; }
 function clawRolls(p, defLvl, rng) {
